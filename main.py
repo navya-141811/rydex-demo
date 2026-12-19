@@ -711,8 +711,60 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _ensure_active_route(profile: UserProfile, db: Session) -> None:
+    """
+    Every rider must own at least one bookable, active, future ride so that
+    passenger requests can reach their dashboard (the UI intentionally has no
+    "offer a ride" flow for riders any more). Creates a default route for
+    riders who have none, and pushes an expired route forward in time so the
+    rider stays requestable.
+    """
+    try:
+        if not profile.is_driver:
+            return
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        rides = db.exec(
+            select(Ride).where(
+                Ride.driver_profile_id == profile.id,
+                Ride.status == "active",
+            )
+        ).all()
+        soon = now + timedelta(minutes=30)
+        if any(r.departure_time and r.departure_time > soon for r in rides):
+            return
+        if rides:
+            ride = max(rides, key=lambda r: r.departure_time or datetime.min)
+            ride.departure_time = now + timedelta(hours=2)
+            db.add(ride)
+            db.commit()
+            return
+        seats = 1 if profile.vehicle_type == "bike" else 3
+        db.add(
+            Ride(
+                driver_profile_id=profile.id,
+                from_address="Koramangala", from_lat=12.9352, from_lng=77.6245,
+                to_address="Whitefield", to_lat=12.9698, to_lng=77.7500,
+                departure_time=now + timedelta(hours=2),
+                flex_minutes_before=120, flex_minutes_after=120,
+                total_seats=seats, seats_available=seats,
+                estimated_distance_km=18.5, estimated_fuel_cost_rs=185,
+                price_per_seat=62, toll_amount=get_toll("Koramangala", "Whitefield"),
+                vehicle_type=profile.vehicle_type or "cab",
+                status="active",
+                preferences="Default rider route",
+            )
+        )
+        db.commit()
+    except Exception:
+        pass  # never let route maintenance break login or polling
+
+
 @app.get("/profile/me")
-def get_my_profile(profile: UserProfile = Depends(get_profile)):
+def get_my_profile(
+    profile: UserProfile = Depends(get_profile),
+    db: Session = Depends(get_db),
+):
+    _ensure_active_route(profile, db)
     return _profile_dict(profile)
 
 
@@ -743,6 +795,7 @@ def update_profile(
     db.add(profile)
     db.commit()
     db.refresh(profile)
+    _ensure_active_route(profile, db)
     return _profile_dict(profile)
 
 
@@ -1021,6 +1074,7 @@ def get_pending_bookings_for_driver(
     Polling endpoint (called every 3s by driver dashboard).
     Returns only pending and merge_request bookings for driver's active rides.
     """
+    _ensure_active_route(profile, db)
     my_rides = db.exec(
         select(Ride).where(
             Ride.driver_profile_id == profile.id,
