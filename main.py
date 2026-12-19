@@ -994,7 +994,7 @@ def request_booking(
         select(Booking).where(
             Booking.ride_id == req.ride_id,
             Booking.passenger_profile_id == profile.id,
-            Booking.status.notin_(["cancelled", "rejected"]),
+            Booking.status.notin_(["cancelled", "rejected", "merge_request"]),
         )
     ).first()
     if existing:
