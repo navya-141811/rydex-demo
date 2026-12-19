@@ -110,6 +110,11 @@ body{background:var(--surface);color:var(--text);min-height:100vh;font-size:15px
 .page-header .header-sub{font-size:.88rem;color:var(--muted);margin-top:2px}
 
 .page{padding:28px 32px;animation:fadeIn .2s;max-width:1100px}
+#page-search.map-mode{
+  padding:0!important;max-width:none!important;width:100%;
+  height:100vh;overflow:hidden;animation:none;
+  flex:1;
+}
 @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 
 /* ── FORMS ────────────────────────────────────────────── */
@@ -318,6 +323,182 @@ textarea{resize:vertical;min-height:80px}
 #ride-map{height:220px;border-radius:12px;margin-bottom:16px;overflow:hidden;z-index:1}
 .map-thumb{height:110px;border-radius:10px;overflow:hidden;margin-top:10px;z-index:1;position:relative}
 .leaflet-container{font:inherit!important}
+
+/* ── UBER-STYLE SEARCH PAGE ────────────────────────────── */
+#search-map-container{
+  position:absolute;inset:0;z-index:0;
+}
+.search-floating-panel{
+  position:absolute;top:16px;left:50%;transform:translateX(-50%);
+  width:calc(100% - 32px);max-width:440px;
+  z-index:10;
+  display:flex;flex-direction:column;gap:0;
+}
+.search-input-card{
+  background:#fff;border-radius:16px;
+  box-shadow:0 4px 24px rgba(0,0,0,.18);
+  overflow:hidden;
+}
+.search-input-row{
+  display:flex;align-items:center;gap:0;
+  padding:0 14px;border-bottom:1px solid var(--border);
+  cursor:pointer;
+  transition:background .15s;
+}
+.search-input-row:last-child{border-bottom:none}
+.search-input-row:hover{background:#f7f9fc}
+.search-input-dot{
+  width:12px;height:12px;border-radius:50%;flex-shrink:0;
+  margin-right:12px;
+}
+.search-input-dot.from{background:var(--blue)}
+.search-input-dot.to{background:var(--error)}
+.search-input-text{
+  flex:1;padding:16px 0;font-size:.97rem;
+  color:var(--text);
+}
+.search-input-text.placeholder{color:#aab}
+.search-input-divider{
+  height:1px;background:var(--border);margin-left:38px;
+}
+
+/* Suggestion sheet */
+.suggestion-sheet{
+  background:#fff;border-radius:16px;
+  box-shadow:0 4px 24px rgba(0,0,0,.18);
+  margin-top:8px;overflow:hidden;
+  max-height:320px;overflow-y:auto;
+}
+.suggestion-item{
+  display:flex;align-items:center;gap:12px;
+  padding:13px 16px;cursor:pointer;
+  border-bottom:1px solid var(--border);
+  transition:background .12s;
+}
+.suggestion-item:last-child{border-bottom:none}
+.suggestion-item:hover{background:#f0f4fa}
+.suggestion-icon{font-size:1.1rem;width:28px;text-align:center;flex-shrink:0}
+.suggestion-label{font-size:.95rem;font-weight:500;color:var(--text)}
+.suggestion-sub{font-size:.78rem;color:var(--muted)}
+.suggestion-map-option{
+  background:linear-gradient(135deg,#EBF4FF,#DBEAFE);
+  font-weight:700;color:var(--blue);
+}
+
+/* Map pin-drop mode banner */
+.pin-drop-banner{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  z-index:20;pointer-events:none;
+}
+.pin-drop-crosshair{
+  width:28px;height:28px;border:3px solid var(--blue);
+  border-radius:50%;background:rgba(26,115,232,.15);
+}
+.pin-drop-instruction{
+  position:absolute;top:16px;left:50%;transform:translateX(-50%);
+  background:var(--navy);color:#fff;
+  padding:10px 20px;border-radius:30px;font-size:.88rem;font-weight:600;
+  white-space:nowrap;z-index:20;
+  box-shadow:0 4px 16px rgba(0,0,0,.3);
+}
+.pin-drop-confirm{
+  position:absolute;bottom:100px;left:50%;transform:translateX(-50%);
+  z-index:20;
+}
+
+/* Vehicle type selector */
+.vehicle-selector{
+  display:flex;gap:10px;margin-top:8px;
+}
+.vehicle-btn{
+  flex:1;padding:12px 8px;border:2px solid var(--border);
+  border-radius:12px;background:#fff;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  transition:.15s;font-size:.8rem;font-weight:600;color:var(--muted);
+}
+.vehicle-btn:hover{border-color:var(--blue);color:var(--blue);background:#EBF4FF}
+.vehicle-btn.selected{border-color:var(--blue);background:#EBF4FF;color:var(--blue)}
+.vehicle-btn .vehicle-icon{font-size:1.5rem}
+
+/* Searching spinner overlay */
+.search-loading{
+  position:absolute;bottom:24px;left:50%;transform:translateX(-50%);
+  background:var(--navy);color:#fff;
+  padding:12px 24px;border-radius:30px;font-size:.9rem;font-weight:600;
+  display:flex;align-items:center;gap:10px;z-index:20;
+  box-shadow:0 4px 16px rgba(0,0,0,.3);
+}
+
+/* Connecting banner */
+.connecting-banner{
+  position:absolute;bottom:24px;left:50%;transform:translateX(-50%);
+  background:var(--warning);color:#fff;
+  padding:12px 24px;border-radius:30px;font-size:.9rem;font-weight:600;
+  display:flex;align-items:center;gap:10px;z-index:20;
+  box-shadow:0 4px 16px rgba(0,0,0,.2);
+  animation:pulse 2s infinite;
+  white-space:nowrap;
+}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.75}}
+
+/* Driver onboarding overlay */
+.onboarding-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.55);
+  z-index:300;display:flex;align-items:center;justify-content:center;padding:20px;
+}
+.onboarding-card{
+  background:#fff;border-radius:20px;padding:36px;
+  width:100%;max-width:460px;
+  box-shadow:0 20px 60px rgba(0,0,0,.3);
+  animation:modalIn .25s;
+}
+.onboarding-card h2{font-size:1.5rem;font-weight:800;margin-bottom:6px}
+.onboarding-card .sub{color:var(--muted);font-size:.93rem;margin-bottom:24px}
+
+/* Fare breakdown */
+.fare-breakdown-row{
+  display:flex;justify-content:space-between;
+  padding:7px 0;border-bottom:1px solid var(--border);
+  font-size:.88rem;
+}
+.fare-breakdown-row:last-child{border-bottom:none;font-weight:800;font-size:1rem}
+.fare-breakdown-row .label{color:var(--muted)}
+
+/* UPI/Cash payment row */
+.payment-row{display:flex;gap:10px;margin-top:12px}
+.pay-btn{
+  flex:1;padding:13px;border-radius:12px;border:2px solid var(--border);
+  background:#fff;cursor:pointer;font-size:.88rem;font-weight:600;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  transition:.15s;
+}
+.pay-btn:hover{border-color:var(--blue)}
+.pay-btn.selected{border-color:var(--blue);background:#EBF4FF;color:var(--blue)}
+.pay-btn .pay-icon{font-size:1.4rem}
+
+/* Booking confirmation screen */
+.confirm-screen{
+  position:absolute;bottom:0;left:0;right:0;
+  background:#fff;border-radius:20px 20px 0 0;
+  padding:24px;z-index:15;
+  box-shadow:0 -4px 24px rgba(0,0,0,.12);
+  animation:slideUp .3s ease;
+}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.confirm-handle{width:40px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 20px}
+.vehicle-badge{
+  display:inline-flex;align-items:center;gap:6px;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:5px 12px;font-size:.82rem;font-weight:600;
+}
+
+/* Driver polling live dot */
+.live-dot{
+  width:8px;height:8px;border-radius:50%;background:var(--success);
+  display:inline-block;margin-right:6px;
+  animation:livePulse 1.2s ease infinite;
+}
+@keyframes livePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.7)}}
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -463,17 +644,29 @@ let token = localStorage.getItem('rydex_token') || null;
 let myProfile = null;
 let currentPage = 'home';
 
+// Search page state
+let searchPickupName = null, searchPickupCoords = null;
+let searchDropName = null,   searchDropCoords = null;
+let searchVehicleType = null;
+let searchMap = null, searchPickupMarker = null, searchDropMarker = null, searchRouteLine = null;
+let pinDropMode = null; // 'pickup' | 'drop' | null
+let driverPollTimer = null, passengerPollTimer = null;
+let myridesTab = 'bookings';
+let seenBookingIds = new Set();
+let seenPassengerBookingStatuses = {};
+
 // Demo location list (matches backend)
 const DEMO_LOCS = {
-  'HSR Layout':       [12.9116, 77.6473],
-  'Koramangala':      [12.9352, 77.6245],
-  'Indiranagar':      [12.9784, 77.6408],
-  'Jayanagar':        [12.9250, 77.5938],
-  'Whitefield':       [12.9698, 77.7500],
-  'Electronic City':  [12.8458, 77.6603],
-  'MG Road':          [12.9757, 77.6011],
-  'Manyata Tech Park':[13.0475, 77.6218],
-  'Bangalore City':   [12.9716, 77.5946],
+  'HSR Layout':        [12.9116, 77.6473],
+  'Koramangala':       [12.9352, 77.6245],
+  'Indiranagar':       [12.9784, 77.6408],
+  'Jayanagar':         [12.9250, 77.5938],
+  'Whitefield':        [12.9698, 77.7500],
+  'Electronic City':   [12.8458, 77.6603],
+  'MG Road':           [12.9757, 77.6011],
+  'Manyata Tech Park': [13.0475, 77.6218],
+  'Bangalore City':    [12.9716, 77.5946],
+  'Marathahalli':      [12.9591, 77.6974],
 };
 
 // ═══════════════════════════════════════════════════════════════════
@@ -568,7 +761,13 @@ async function enterApp() {
   document.getElementById('mobile-avatar').textContent = initial;
   document.getElementById('sidebar-name').textContent = myProfile.name;
   document.getElementById('sidebar-role').textContent = myProfile.is_driver ? '🚗 Driver & Passenger' : '🧍 Passenger';
+  // Check driver onboarding
+  if (myProfile.is_driver && !myProfile.vehicle_type) {
+    showDriverOnboarding();
+    return;
+  }
   showPage('home');
+  startPassengerPolling();
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -576,7 +775,10 @@ async function enterApp() {
 // ═══════════════════════════════════════════════════════════════════
 function showPage(name) {
   currentPage = name;
-  document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
+  document.querySelectorAll('.page').forEach(p => {
+    p.classList.add('hidden');
+    p.classList.remove('map-mode');
+  });
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.page === name));
   document.querySelectorAll('.mobile-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.page === name));
   const el = document.getElementById('page-' + name);
@@ -584,6 +786,14 @@ function showPage(name) {
   const titles = { home:'Home', search:'Find a Ride', offer:'Offer a Ride', myrides:'My Rides', profile:'Profile' };
   const t = titles[name] || 'Rydex';
   if (document.getElementById('mobile-title')) document.getElementById('mobile-title').textContent = t;
+
+  // Manage polling
+  if (name === 'myrides' && myProfile?.is_driver) {
+    startDriverPolling();
+  } else {
+    stopDriverPolling();
+  }
+
   renderPage(name);
 }
 
@@ -710,78 +920,585 @@ function rideCardHtml(r, score) {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-//  Find Ride (Search)
+//  Find Ride — Uber-style full-screen map
 // ═══════════════════════════════════════════════════════════════════
 function renderSearch() {
-  const opts = Object.keys(DEMO_LOCS).map(k => `<option>${k}</option>`).join('');
-  const now = new Date(); now.setHours(now.getHours()+1);
-  const isoLocal = new Date(now.getTime() - now.getTimezoneOffset()*60000).toISOString().slice(0,16);
-  document.getElementById('page-search').innerHTML = `
-    <div class="card" style="margin-bottom:20px">
-      <div style="font-size:1.1rem;font-weight:700;margin-bottom:16px">Search for a Ride</div>
-      <div class="two-col">
-        <div class="form-group"><label>From</label>
-          <select id="s-from"><option value="">Select pickup…</option>${opts}</select>
-        </div>
-        <div class="form-group"><label>To</label>
-          <select id="s-to"><option value="">Select destination…</option>${opts}</select>
-        </div>
-      </div>
-      <div class="two-col">
-        <div class="form-group"><label>Date &amp; Time</label>
-          <input id="s-time" type="datetime-local" value="${isoLocal}"/>
-        </div>
-        <div class="form-group"><label>Seats needed</label>
-          <select id="s-seats">${[1,2,3,4].map(i=>`<option${i===1?' selected':''}>${i}</option>`).join('')}</select>
-        </div>
-      </div>
-      <button class="btn btn-primary" style="max-width:200px" onclick="doSearch()">🔍 Search Rides</button>
-    </div>
-    <div id="search-results"></div>
-  `;
-}
-async function doSearch() {
-  const fromName = document.getElementById('s-from').value;
-  const toName   = document.getElementById('s-to').value;
-  const timeVal  = document.getElementById('s-time').value;
-  const seats    = parseInt(document.getElementById('s-seats').value);
-  if (!fromName || !toName) return toast('Pick both locations', 'error');
-  if (!timeVal) return toast('Pick a time', 'error');
+  const page = document.getElementById('page-search');
+  page.classList.add('map-mode');
 
-  const fromCoords = DEMO_LOCS[fromName];
-  const toCoords   = DEMO_LOCS[toName];
-  const el = document.getElementById('search-results');
-  el.innerHTML = `<div style="text-align:center;padding:32px;color:var(--muted)">Searching…</div>`;
+  // Reset state if coming from scratch
+  if (!searchPickupName && !searchDropName) {
+    searchVehicleType = null;
+  }
+
+  page.innerHTML = `
+    <div id="search-map-container"></div>
+
+    <!-- Floating input panel -->
+    <div class="search-floating-panel" id="search-panel">
+      <div class="search-input-card">
+        <div class="search-input-row" id="pickup-row" onclick="openSuggestion('pickup')">
+          <div class="search-input-dot from"></div>
+          <div class="search-input-text ${searchPickupName?'':'placeholder'}" id="pickup-text">
+            ${searchPickupName || 'Where from?'}
+          </div>
+          ${searchPickupName ? `<span onclick="clearField('pickup');event.stopPropagation()" style="font-size:1.1rem;color:#aab;padding:4px 0 4px 8px;cursor:pointer">✕</span>` : ''}
+        </div>
+        <div class="search-input-divider"></div>
+        <div class="search-input-row" id="drop-row" onclick="openSuggestion('drop')">
+          <div class="search-input-dot to"></div>
+          <div class="search-input-text ${searchDropName?'':'placeholder'}" id="drop-text">
+            ${searchDropName || 'Where to?'}
+          </div>
+          ${searchDropName ? `<span onclick="clearField('drop');event.stopPropagation()" style="font-size:1.1rem;color:#aab;padding:4px 0 4px 8px;cursor:pointer">✕</span>` : ''}
+        </div>
+      </div>
+
+      <!-- Vehicle selector — shows only after both fields set -->
+      ${searchPickupName && searchDropName ? `
+        <div class="search-input-card" style="margin-top:8px;padding:14px 16px">
+          <div style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Vehicle Type</div>
+          <div class="vehicle-selector">
+            <button class="vehicle-btn ${searchVehicleType==='auto'?'selected':''}" onclick="selectVehicle('auto')">
+              <span class="vehicle-icon">🛺</span>Auto
+            </button>
+            <button class="vehicle-btn ${searchVehicleType==='cab'?'selected':''}" onclick="selectVehicle('cab')">
+              <span class="vehicle-icon">🚗</span>Cab
+            </button>
+            <button class="vehicle-btn ${searchVehicleType==='bike'?'selected':''}" onclick="selectVehicle('bike')">
+              <span class="vehicle-icon">🏍️</span>Bike
+            </button>
+          </div>
+        </div>
+      ` : ''}
+    </div>
+
+    <!-- Suggestion sheet (hidden by default) -->
+    <div id="suggestion-sheet" class="suggestion-sheet" style="display:none;position:absolute;top:0;left:0;right:0;z-index:30;margin:0;border-radius:0;max-height:100vh">
+      <!-- filled dynamically -->
+    </div>
+
+    <!-- Pin-drop crosshair (hidden by default) -->
+    <div id="pin-drop-banner" class="pin-drop-banner hidden">
+      <div class="pin-drop-crosshair"></div>
+    </div>
+  `;
+
+  // Init the map
+  initSearchMap();
+
+  // If both are already set, draw route
+  if (searchPickupCoords && searchDropCoords) {
+    drawSearchRoute();
+    if (searchVehicleType) triggerAutoSearch();
+  }
+}
+
+function initSearchMap() {
+  if (searchMap) {
+    searchMap.remove();
+    searchMap = null;
+    searchPickupMarker = null;
+    searchDropMarker = null;
+    searchRouteLine = null;
+  }
+  const el = document.getElementById('search-map-container');
+  if (!el || typeof L === 'undefined') return;
+
+  // Centre on Bangalore
+  searchMap = L.map(el, { zoomControl: true }).setView([12.9716, 77.5946], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(searchMap);
+
+  // Tap on map — only active in pin-drop mode
+  searchMap.on('click', onSearchMapClick);
+
+  // Re-add markers if already set
+  if (searchPickupCoords) placeSearchPin('pickup', searchPickupCoords, searchPickupName);
+  if (searchDropCoords) placeSearchPin('drop', searchDropCoords, searchDropName);
+}
+
+function onSearchMapClick(e) {
+  if (!pinDropMode) return;
+  const { lat, lng } = e.latlng;
+  reverseGeocode(lat, lng, pinDropMode);
+}
+
+async function reverseGeocode(lat, lng, field) {
+  // Show pin immediately with coords as placeholder
+  const coords = [lat, lng];
+  const tempName = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+
+  if (field === 'pickup') {
+    searchPickupCoords = coords;
+    searchPickupName = tempName;
+  } else {
+    searchDropCoords = coords;
+    searchDropName = tempName;
+  }
+  placeSearchPin(field, coords, tempName);
+
+  // Show confirm button
+  showPinDropConfirm(field, lat, lng, tempName);
+
+  // Nominatim reverse geocode
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`);
+    const data = await res.json();
+    const name = data.address?.suburb || data.address?.neighbourhood || data.address?.road
+                 || data.address?.county || data.display_name?.split(',')[0] || tempName;
+    if (field === 'pickup') searchPickupName = name;
+    else searchDropName = name;
+    // Update confirm button text
+    const btn = document.getElementById('pin-confirm-btn');
+    if (btn) btn.textContent = `✓ Set as ${field === 'pickup' ? 'Pickup' : 'Drop'}: ${name}`;
+  } catch (_) {}
+}
+
+function showPinDropConfirm(field, lat, lng, name) {
+  // Remove existing confirm
+  const existing = document.getElementById('pin-drop-confirm-container');
+  if (existing) existing.remove();
+
+  const div = document.createElement('div');
+  div.id = 'pin-drop-confirm-container';
+  div.className = 'pin-drop-confirm';
+  div.innerHTML = `
+    <button id="pin-confirm-btn" class="btn btn-primary" style="width:auto;padding:12px 24px;border-radius:30px;font-size:.9rem"
+      onclick="confirmPinDrop('${field}')">
+      ✓ Set as ${field === 'pickup' ? 'Pickup' : 'Drop'}: ${name}
+    </button>
+  `;
+  document.getElementById('page-search').appendChild(div);
+}
+
+function confirmPinDrop(field) {
+  pinDropMode = null;
+  // Remove confirm button
+  const c = document.getElementById('pin-drop-confirm-container');
+  if (c) c.remove();
+  // Remove instruction banner
+  const instr = document.getElementById('pin-drop-instruction');
+  if (instr) instr.remove();
+  renderSearch();
+}
+
+function openSuggestion(field) {
+  const sheet = document.getElementById('suggestion-sheet');
+  if (!sheet) return;
+
+  const locs = Object.keys(DEMO_LOCS);
+  const rows = locs.map(name => `
+    <div class="suggestion-item" onclick="selectSuggestion('${field}','${name}')">
+      <div class="suggestion-icon">📍</div>
+      <div>
+        <div class="suggestion-label">${name}</div>
+        <div class="suggestion-sub">Bangalore</div>
+      </div>
+    </div>
+  `).join('');
+
+  sheet.innerHTML = `
+    <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;background:#fff">
+      <button onclick="closeSuggestion()" style="border:none;background:none;cursor:pointer;font-size:1.2rem;color:var(--muted)">←</button>
+      <input id="suggestion-search" placeholder="${field === 'pickup' ? 'Enter pickup location' : 'Enter destination'}"
+        style="flex:1;border:none;outline:none;font-size:1rem;color:var(--text)"
+        oninput="filterSuggestions('${field}', this.value)"
+        autofocus/>
+    </div>
+    <div class="suggestion-item suggestion-map-option" onclick="startPinDrop('${field}')">
+      <div class="suggestion-icon">🗺️</div>
+      <div>
+        <div class="suggestion-label">Select on map</div>
+        <div class="suggestion-sub">Tap anywhere on the map</div>
+      </div>
+    </div>
+    <div id="suggestion-list">${rows}</div>
+  `;
+  sheet.style.display = 'block';
+  setTimeout(() => document.getElementById('suggestion-search')?.focus(), 50);
+}
+
+function filterSuggestions(field, query) {
+  const locs = Object.keys(DEMO_LOCS);
+  const filtered = query ? locs.filter(n => n.toLowerCase().includes(query.toLowerCase())) : locs;
+  document.getElementById('suggestion-list').innerHTML = filtered.map(name => `
+    <div class="suggestion-item" onclick="selectSuggestion('${field}','${name}')">
+      <div class="suggestion-icon">📍</div>
+      <div>
+        <div class="suggestion-label">${name}</div>
+        <div class="suggestion-sub">Bangalore</div>
+      </div>
+    </div>
+  `).join('') || `<div style="padding:20px;text-align:center;color:var(--muted)">No results</div>`;
+}
+
+function closeSuggestion() {
+  const sheet = document.getElementById('suggestion-sheet');
+  if (sheet) sheet.style.display = 'none';
+}
+
+function selectSuggestion(field, name) {
+  const coords = DEMO_LOCS[name];
+  if (!coords) return;
+  if (field === 'pickup') {
+    searchPickupName = name;
+    searchPickupCoords = coords;
+  } else {
+    searchDropName = name;
+    searchDropCoords = coords;
+  }
+  closeSuggestion();
+  placeSearchPin(field, coords, name);
+
+  // Check if both set
+  if (searchPickupCoords && searchDropCoords) {
+    drawSearchRoute();
+    renderSearchPanel();
+    // Auto-search only if vehicle type also set, otherwise just show vehicle selector
+    if (searchVehicleType) triggerAutoSearch();
+  } else {
+    renderSearchPanel();
+  }
+}
+
+function clearField(field) {
+  if (field === 'pickup') {
+    searchPickupName = null; searchPickupCoords = null;
+    if (searchPickupMarker) { searchPickupMarker.remove(); searchPickupMarker = null; }
+  } else {
+    searchDropName = null; searchDropCoords = null;
+    if (searchDropMarker) { searchDropMarker.remove(); searchDropMarker = null; }
+  }
+  if (searchRouteLine) { searchRouteLine.remove(); searchRouteLine = null; }
+  searchVehicleType = null;
+  // Remove any confirm screen
+  const cs = document.getElementById('booking-confirm-screen');
+  if (cs) cs.remove();
+  renderSearchPanel();
+}
+
+function renderSearchPanel() {
+  // Re-render just the floating panel content without re-initing the map
+  const page = document.getElementById('page-search');
+  page.classList.add('map-mode');
+
+  const pickupText = searchPickupName || 'Where from?';
+  const dropText = searchDropName || 'Where to?';
+  const hasPickup = !!searchPickupName;
+  const hasDrop = !!searchDropName;
+  const bothSet = hasPickup && hasDrop;
+
+  document.getElementById('pickup-text').className = `search-input-text ${hasPickup?'':'placeholder'}`;
+  document.getElementById('pickup-text').textContent = pickupText;
+  document.getElementById('drop-text').className = `search-input-text ${hasDrop?'':'placeholder'}`;
+  document.getElementById('drop-text').textContent = dropText;
+
+  // Clear/X buttons
+  const pickupRow = document.getElementById('pickup-row');
+  const dropRow = document.getElementById('drop-row');
+  // Remove old X spans
+  pickupRow.querySelectorAll('.clear-x').forEach(e => e.remove());
+  dropRow.querySelectorAll('.clear-x').forEach(e => e.remove());
+  if (hasPickup) {
+    const x = document.createElement('span');
+    x.className = 'clear-x';
+    x.style.cssText = 'font-size:1.1rem;color:#aab;padding:4px 0 4px 8px;cursor:pointer';
+    x.textContent = '✕';
+    x.onclick = (ev) => { ev.stopPropagation(); clearField('pickup'); };
+    pickupRow.appendChild(x);
+  }
+  if (hasDrop) {
+    const x = document.createElement('span');
+    x.className = 'clear-x';
+    x.style.cssText = 'font-size:1.1rem;color:#aab;padding:4px 0 4px 8px;cursor:pointer';
+    x.textContent = '✕';
+    x.onclick = (ev) => { ev.stopPropagation(); clearField('drop'); };
+    dropRow.appendChild(x);
+  }
+
+  // Vehicle selector
+  const panel = document.getElementById('search-panel');
+  const existing = panel.querySelector('.vehicle-card');
+  if (existing) existing.remove();
+  if (bothSet) {
+    const vcard = document.createElement('div');
+    vcard.className = 'search-input-card vehicle-card';
+    vcard.style.cssText = 'margin-top:8px;padding:14px 16px';
+    vcard.innerHTML = `
+      <div style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Vehicle Type</div>
+      <div class="vehicle-selector">
+        <button class="vehicle-btn ${searchVehicleType==='auto'?'selected':''}" onclick="selectVehicle('auto')">
+          <span class="vehicle-icon">🛺</span>Auto
+        </button>
+        <button class="vehicle-btn ${searchVehicleType==='cab'?'selected':''}" onclick="selectVehicle('cab')">
+          <span class="vehicle-icon">🚗</span>Cab
+        </button>
+        <button class="vehicle-btn ${searchVehicleType==='bike'?'selected':''}" onclick="selectVehicle('bike')">
+          <span class="vehicle-icon">🏍️</span>Bike
+        </button>
+      </div>
+    `;
+    panel.appendChild(vcard);
+  }
+}
+
+function selectVehicle(type) {
+  searchVehicleType = type;
+  renderSearchPanel();
+  triggerAutoSearch();
+}
+
+function startPinDrop(field) {
+  closeSuggestion();
+  pinDropMode = field;
+
+  // Show instruction banner
+  const existing = document.getElementById('pin-drop-instruction');
+  if (existing) existing.remove();
+  const instr = document.createElement('div');
+  instr.id = 'pin-drop-instruction';
+  instr.className = 'pin-drop-instruction';
+  instr.textContent = `Tap the map to set your ${field === 'pickup' ? 'pickup 📍' : 'drop 🏁'}`;
+  document.getElementById('page-search').appendChild(instr);
+
+  // Show crosshair visual on map
+  if (searchMap) {
+    const crosshair = document.getElementById('pin-drop-banner');
+    if (crosshair) crosshair.classList.remove('hidden');
+  }
+}
+
+function placeSearchPin(field, coords, label) {
+  if (!searchMap) return;
+  const isPickup = field === 'pickup';
+  const color = isPickup ? '#1A73E8' : '#E74C3C';
+  const icon = L.divIcon({
+    html: `<div style="background:${color};width:16px;height:16px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)"></div>`,
+    iconSize: [16, 16], iconAnchor: [8, 8], className: ''
+  });
+  if (isPickup) {
+    if (searchPickupMarker) searchPickupMarker.remove();
+    searchPickupMarker = L.marker(coords, { icon }).addTo(searchMap)
+      .bindPopup(`<b>${isPickup ? '📍 Pickup' : '🏁 Drop'}</b><br>${label}`);
+    searchMap.panTo(coords);
+  } else {
+    if (searchDropMarker) searchDropMarker.remove();
+    searchDropMarker = L.marker(coords, { icon }).addTo(searchMap)
+      .bindPopup(`<b>🏁 Drop</b><br>${label}`);
+    if (searchPickupCoords) {
+      searchMap.fitBounds([searchPickupCoords, coords], { padding: [60, 60] });
+    } else {
+      searchMap.panTo(coords);
+    }
+  }
+}
+
+async function drawSearchRoute() {
+  if (!searchMap || !searchPickupCoords || !searchDropCoords) return;
+  if (searchRouteLine) { searchRouteLine.remove(); searchRouteLine = null; }
+  try {
+    const [pLat, pLng] = searchPickupCoords;
+    const [dLat, dLng] = searchDropCoords;
+    const url = `https://router.project-osrm.org/route/v1/driving/${pLng},${pLat};${dLng},${dLat}?overview=full&geometries=geojson`;
+    const res = await fetch(url);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.routes && data.routes[0]) {
+        const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+        searchRouteLine = L.polyline(coords, { color: '#1A73E8', weight: 5, opacity: 0.8 }).addTo(searchMap);
+        searchMap.fitBounds(searchRouteLine.getBounds(), { padding: [80, 80] });
+      }
+    }
+  } catch (_) {
+    // Fall back to straight line
+    searchRouteLine = L.polyline([searchPickupCoords, searchDropCoords], { color: '#1A73E8', weight: 4, opacity: 0.6, dashArray: '8,8' }).addTo(searchMap);
+    searchMap.fitBounds([searchPickupCoords, searchDropCoords], { padding: [80, 80] });
+  }
+}
+
+async function triggerAutoSearch() {
+  if (!searchPickupCoords || !searchDropCoords || !searchVehicleType) return;
+
+  // Remove any existing confirm screen
+  const cs = document.getElementById('booking-confirm-screen');
+  if (cs) cs.remove();
+
+  // Show loading
+  showSearchLoading(true);
 
   try {
+    const now = new Date();
+    now.setHours(now.getHours() + 1);
     const results = await api('POST', '/rides/search', {
-      from_address: fromName, from_lat: fromCoords[0], from_lng: fromCoords[1],
-      to_address: toName, to_lat: toCoords[0], to_lng: toCoords[1],
-      departure_time: new Date(timeVal).toISOString(),
-      flex_minutes_before: 120, flex_minutes_after: 120, seats_needed: seats,
+      from_address: searchPickupName,
+      from_lat: searchPickupCoords[0],
+      from_lng: searchPickupCoords[1],
+      to_address: searchDropName,
+      to_lat: searchDropCoords[0],
+      to_lng: searchDropCoords[1],
+      departure_time: now.toISOString(),
+      flex_minutes_before: 120,
+      flex_minutes_after: 120,
+      seats_needed: 1,
+      vehicle_type: searchVehicleType,
     });
 
+    showSearchLoading(false);
+
     if (!results.length) {
-      el.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:32px">No rides found. Try loading demo data first.</div>`;
+      showConnectingBanner('No rides available right now. Looking for drivers…');
       return;
     }
-    el.innerHTML = `<div class="section-header">${results.length} ride${results.length>1?'s':''} found</div><div class="rides-grid" id="results-grid"></div>`;
-    const grid = document.getElementById('results-grid');
-    results.forEach(r => {
-      const div = document.createElement('div');
-      div.innerHTML = rideCardHtml(r.ride, r.match_score);
-      div.querySelector('.ride-card').onclick = () => showRideDetail(r.ride.id, r, seats, fromName, fromCoords, toName, toCoords);
-      grid.appendChild(div);
+
+    // Best match is first (sorted by score)
+    const best = results[0];
+    showBookingConfirmScreen(best);
+  } catch(e) {
+    showSearchLoading(false);
+    toast(e.message, 'error');
+  }
+}
+
+function showSearchLoading(visible) {
+  const existing = document.getElementById('search-loading');
+  if (existing) existing.remove();
+  if (!visible) return;
+  const div = document.createElement('div');
+  div.id = 'search-loading';
+  div.className = 'search-loading';
+  div.innerHTML = `<div class="spinner"></div> Finding your best ride…`;
+  document.getElementById('page-search').appendChild(div);
+}
+
+function showConnectingBanner(msg) {
+  const existing = document.getElementById('connecting-banner');
+  if (existing) existing.remove();
+  const div = document.createElement('div');
+  div.id = 'connecting-banner';
+  div.className = 'connecting-banner';
+  div.innerHTML = `⏳ ${msg}`;
+  document.getElementById('page-search').appendChild(div);
+  setTimeout(() => { const b = document.getElementById('connecting-banner'); if (b) b.remove(); }, 8000);
+}
+
+function showBookingConfirmScreen(result) {
+  const existing = document.getElementById('booking-confirm-screen');
+  if (existing) existing.remove();
+
+  const { ride, driver_profile: driver } = result;
+  const detourKm = result.pickup_distance_km || 0;
+  const fare = ride.price_per_seat + (ride.toll_amount ? ride.toll_amount / ride.total_seats : 0)
+               + (detourKm > 0.5 ? detourKm * 10 : 0);
+
+  const tollShare = ride.toll_amount ? (ride.toll_amount / ride.total_seats).toFixed(0) : 0;
+  const detourCost = detourKm > 0.5 ? (detourKm * 10).toFixed(0) : 0;
+  const baseFare = ride.price_per_seat.toFixed(0);
+  const totalFare = (parseFloat(baseFare) + parseFloat(tollShare) + parseFloat(detourCost)).toFixed(0);
+
+  const vIcon = { auto: '🛺', cab: '🚗', bike: '🏍️' }[ride.vehicle_type] || '🚗';
+
+  const div = document.createElement('div');
+  div.id = 'booking-confirm-screen';
+  div.className = 'confirm-screen';
+  div.innerHTML = `
+    <div class="confirm-handle"></div>
+    <div style="font-size:1.1rem;font-weight:800;margin-bottom:16px">Your Ride</div>
+
+    ${driver ? `
+    <div class="driver-row" style="margin-bottom:12px">
+      <div class="driver-avatar">${driver.name[0]}</div>
+      <div style="flex:1">
+        <div style="font-weight:700">${driver.name}</div>
+        <div style="font-size:.82rem;color:var(--muted)">⭐ ${driver.average_rating.toFixed(1)} · ${driver.total_rides_as_driver} rides · ${(driver.reliability_score*100).toFixed(0)}% reliable</div>
+        ${driver.vehicle_make ? `<div class="vehicle-badge" style="margin-top:4px">${vIcon} ${driver.vehicle_color} ${driver.vehicle_make} ${driver.vehicle_model} · ${driver.vehicle_plate}</div>` : ''}
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:.78rem;color:var(--muted)">ETA</div>
+        <div style="font-weight:800;font-size:1.1rem;color:var(--blue)">${Math.round(result.pickup_distance_km * 3 + 5)} min</div>
+      </div>
+    </div>` : ''}
+
+    <div style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px">Fare Breakdown</div>
+    <div class="fare-breakdown-row"><span class="label">Fuel share</span><span>₹${baseFare}</span></div>
+    ${tollShare > 0 ? `<div class="fare-breakdown-row"><span class="label">Toll</span><span>₹${tollShare}</span></div>` : ''}
+    ${detourCost > 0 ? `<div class="fare-breakdown-row"><span class="label">Detour (${detourKm.toFixed(1)} km)</span><span>₹${detourCost}</span></div>` : ''}
+    <div class="fare-breakdown-row"><span>Total</span><span>₹${totalFare}</span></div>
+
+    <div style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:12px 0 8px">Payment</div>
+    <div class="payment-row">
+      <button class="pay-btn" id="pay-upi-btn" onclick="selectPayment('upi')">
+        <span class="pay-icon">📱</span>
+        <span>Pay Now</span>
+        <span style="font-size:.7rem;color:var(--muted)">UPI</span>
+      </button>
+      <button class="pay-btn" id="pay-cash-btn" onclick="selectPayment('cash')">
+        <span class="pay-icon">💵</span>
+        <span>Cash</span>
+        <span style="font-size:.7rem;color:var(--muted)">On delivery</span>
+      </button>
+    </div>
+
+    <button class="btn btn-primary" style="margin-top:14px" id="confirm-book-btn"
+      onclick="doConfirmBook(${ride.id}, '${searchPickupName}', ${searchPickupCoords[0]}, ${searchPickupCoords[1]}, '${searchDropName}', ${searchDropCoords[0]}, ${searchDropCoords[1]}, ${result.match_score||0}, ${detourKm}, '${ride.vehicle_type||''}')">
+      Confirm Booking — ₹${totalFare}
+    </button>
+    <button class="btn btn-secondary" style="margin-top:8px" onclick="document.getElementById('booking-confirm-screen').remove()">
+      Cancel
+    </button>
+  `;
+  document.getElementById('page-search').appendChild(div);
+}
+
+let selectedPayment = 'cash';
+function selectPayment(method) {
+  selectedPayment = method;
+  document.getElementById('pay-upi-btn').classList.toggle('selected', method === 'upi');
+  document.getElementById('pay-cash-btn').classList.toggle('selected', method === 'cash');
+
+  if (method === 'upi') {
+    // Build UPI deep link (opens GPay / PhonePe)
+    const btn = document.getElementById('confirm-book-btn');
+    btn.textContent = '📱 Open UPI App & Confirm';
+  } else {
+    const btn = document.getElementById('confirm-book-btn');
+    btn.textContent = btn.textContent.replace('Open UPI App & ', '');
+  }
+}
+
+async function doConfirmBook(rideId, pName, pLat, pLng, dName, dLat, dLng, matchScore, detourKm, vtype) {
+  const btn = document.getElementById('confirm-book-btn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<div class="spinner"></div>'; }
+  try {
+    const booking = await api('POST', '/bookings/request', {
+      ride_id: rideId,
+      seats_requested: 1,
+      pickup_address: pName, pickup_lat: pLat, pickup_lng: pLng,
+      drop_address: dName, drop_lat: dLat, drop_lng: dLng,
+      match_score: matchScore, pickup_detour_km: detourKm,
+      is_merge_request: false,
     });
-    // Init map thumbnails after all cards are in the DOM
-    requestAnimationFrame(() => {
-      results.forEach(r => {
-        if (r.ride.from_lat && r.ride.from_lng) {
-          initMapThumb(`map-thumb-${r.ride.id}`, r.ride.from_lat, r.ride.from_lng, r.ride.from_address);
-        }
-      });
-    });
-  } catch(e) { el.innerHTML = `<div style="color:var(--error);padding:16px">${e.message}</div>`; }
+
+    // Set payment method
+    if (selectedPayment && booking.id) {
+      try { await api('POST', `/bookings/${booking.id}/set-payment?method=${selectedPayment}`); } catch(_) {}
+    }
+
+    // UPI deep link if selected
+    if (selectedPayment === 'upi') {
+      const upiUrl = `upi://pay?pa=rydex@upi&pn=Rydex&am=${booking.fare_amount}&tn=Ride+booking+${booking.id}`;
+      window.open(upiUrl, '_blank');
+    }
+
+    document.getElementById('booking-confirm-screen')?.remove();
+    toast('✅ Booking requested! Waiting for driver…', 'success');
+    setTimeout(() => showPage('myrides'), 1200);
+  } catch(e) {
+    if (btn) { btn.disabled = false; btn.textContent = 'Confirm Booking'; }
+    toast(e.message, 'error');
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1066,14 +1783,17 @@ async function doOfferRide() {
 // ═══════════════════════════════════════════════════════════════════
 //  My Rides
 // ═══════════════════════════════════════════════════════════════════
-let myridesTab = 'bookings';
 
 async function renderMyRides() {
+  // Auto-switch drivers to driver tab on first load
+  if (myProfile?.is_driver && myridesTab === 'bookings') myridesTab = 'driver';
   const el = document.getElementById('page-myrides');
   el.innerHTML = `
     <div class="auth-tabs" style="margin-bottom:16px">
       <button class="auth-tab ${myridesTab==='bookings'?'active':''}" onclick="switchMyridesTab('bookings')">As Passenger</button>
-      <button class="auth-tab ${myridesTab==='driver'?'active':''}" onclick="switchMyridesTab('driver')">As Driver</button>
+      <button class="auth-tab ${myridesTab==='driver'?'active':''}" onclick="switchMyridesTab('driver')">
+        ${myProfile?.is_driver ? '<span class="live-dot"></span>' : ''}As Driver
+      </button>
     </div>
     <div id="myrides-content"><div style="text-align:center;padding:32px;color:var(--muted)">Loading…</div></div>
   `;
@@ -1082,6 +1802,11 @@ async function renderMyRides() {
 
 function switchMyridesTab(tab) {
   myridesTab = tab;
+  if (tab === 'driver' && myProfile?.is_driver) {
+    startDriverPolling();
+  } else {
+    stopDriverPolling();
+  }
   renderMyRides();
 }
 
@@ -1092,7 +1817,25 @@ async function loadMyridesContent() {
     if (myridesTab === 'bookings') {
       const data = await api('GET', '/bookings/my');
       if (!data.length) { el.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:32px">No bookings yet. Find a ride!</div>`; return; }
-      el.innerHTML = data.map(item => bookingCardHtml(item.booking, item.ride)).join('');
+
+      // Check for status changes (passenger polling)
+      let hasNew = false;
+      data.forEach(item => {
+        const b = item.booking;
+        const prevStatus = seenPassengerBookingStatuses[b.id];
+        if (prevStatus && prevStatus !== b.status) {
+          hasNew = true;
+          if (b.status === 'accepted') toast(`✅ Driver accepted your booking!`, 'success');
+          else if (b.status === 'rejected') toast(`❌ Booking declined. Try another ride.`, 'error');
+          else if (b.status === 'no_show') toast(`⚠️ Booking marked as no-show.`, 'error');
+          else if (b.status === 'cancelled' && prevStatus === 'accepted') {
+            toast(`🔄 Driver cancelled. Searching for backup…`, 'error');
+          }
+        }
+        seenPassengerBookingStatuses[b.id] = b.status;
+      });
+
+      el.innerHTML = data.map(item => bookingCardHtml(item.booking, item.ride, item.driver_profile)).join('');
     } else {
       const [rides, driverBookings] = await Promise.all([
         api('GET', '/rides/my-offered'),
@@ -1104,11 +1847,18 @@ async function loadMyridesContent() {
       }
       let html = '';
       if (driverBookings.length) {
-        html += `<div class="section-header">Incoming Requests</div>`;
-        html += driverBookings.filter(d => ['pending','merge_request'].includes(d.booking.status)).map(d =>
-          driverBookingCardHtml(d.booking, d.passenger_profile, d.ride)).join('');
-        html += `<div class="section-header">All Requests</div>`;
-        html += driverBookings.map(d => driverBookingCardHtml(d.booking, d.passenger_profile, d.ride)).join('');
+        html += `<div class="section-header"><span class="live-dot"></span>Incoming Requests</div>`;
+        const pending = driverBookings.filter(d => ['pending','merge_request'].includes(d.booking.status));
+        if (pending.length) {
+          html += pending.map(d => driverBookingCardHtml(d.booking, d.passenger_profile, d.ride)).join('');
+        } else {
+          html += `<div class="card" style="text-align:center;color:var(--muted);padding:16px">No pending requests</div>`;
+        }
+        const others = driverBookings.filter(d => !['pending','merge_request'].includes(d.booking.status));
+        if (others.length) {
+          html += `<div class="section-header">All Requests</div>`;
+          html += others.map(d => driverBookingCardHtml(d.booking, d.passenger_profile, d.ride)).join('');
+        }
       }
       if (rides.length) {
         html += `<div class="section-header">My Posted Rides</div>`;
@@ -1116,30 +1866,235 @@ async function loadMyridesContent() {
       }
       el.innerHTML = html || '<div class="card" style="text-align:center;color:var(--muted);padding:32px">Nothing yet.</div>';
     }
-  } catch(e) { el.innerHTML = `<div style="color:var(--error);padding:16px">${e.message}</div>`; }
+  } catch(e) { if (el) el.innerHTML = `<div style="color:var(--error);padding:16px">${e.message}</div>`; }
 }
 
-function bookingCardHtml(b, ride) {
+async function payNow(bookingId, method, amount) {
+  try {
+    await api('POST', `/bookings/${bookingId}/set-payment?method=${method}`);
+    if (method === 'upi') {
+      const upiUrl = `upi://pay?pa=rydex@upi&pn=Rydex&am=${amount}&tn=Ride+booking+${bookingId}`;
+      window.open(upiUrl, '_blank');
+      toast('Opening UPI app…', 'success');
+    } else {
+      toast('Cash payment selected. Pay driver on delivery.', 'success');
+    }
+    loadMyridesContent();
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Polling — Driver (3s) + Passenger (3s)
+// ═══════════════════════════════════════════════════════════════════
+function startDriverPolling() {
+  stopDriverPolling();
+  driverPollTimer = setInterval(async () => {
+    if (currentPage !== 'myrides' || myridesTab !== 'driver') return;
+    try {
+      const pending = await api('GET', '/bookings/driver/pending');
+      // Check for new booking IDs
+      let hasNew = false;
+      pending.forEach(item => {
+        if (!seenBookingIds.has(item.booking.id)) {
+          hasNew = true;
+          seenBookingIds.add(item.booking.id);
+        }
+      });
+      if (hasNew) {
+        toast('🔔 New ride request!', 'success');
+        loadMyridesContent();
+      }
+    } catch(_) {}
+  }, 3000);
+}
+
+function stopDriverPolling() {
+  if (driverPollTimer) { clearInterval(driverPollTimer); driverPollTimer = null; }
+}
+
+function startPassengerPolling() {
+  stopPassengerPolling();
+  passengerPollTimer = setInterval(async () => {
+    if (currentPage !== 'myrides' || myridesTab !== 'bookings') return;
+    try {
+      const data = await api('GET', '/bookings/my');
+      let hasChange = false;
+      data.forEach(item => {
+        const b = item.booking;
+        const prev = seenPassengerBookingStatuses[b.id];
+        if (prev && prev !== b.status) {
+          hasChange = true;
+          if (b.status === 'accepted') toast('✅ Driver accepted your booking!', 'success');
+          else if (b.status === 'rejected') toast('❌ Booking declined.', 'error');
+        }
+        seenPassengerBookingStatuses[b.id] = b.status;
+      });
+      if (hasChange) loadMyridesContent();
+    } catch(_) {}
+  }, 3000);
+}
+
+function stopPassengerPolling() {
+  if (passengerPollTimer) { clearInterval(passengerPollTimer); passengerPollTimer = null; }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Driver Onboarding
+// ═══════════════════════════════════════════════════════════════════
+function showDriverOnboarding() {
+  const existing = document.getElementById('driver-onboarding');
+  if (existing) return;
+  const div = document.createElement('div');
+  div.id = 'driver-onboarding';
+  div.className = 'onboarding-overlay';
+  div.innerHTML = `
+    <div class="onboarding-card">
+      <div style="font-size:2.5rem;margin-bottom:12px">🚗</div>
+      <h2>Complete Your Driver Profile</h2>
+      <div class="sub">Before you can receive ride requests, we need your vehicle details.</div>
+
+      <div style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:10px">Vehicle Type</div>
+      <div class="vehicle-selector" style="margin-bottom:16px">
+        <button class="vehicle-btn" id="ob-auto" onclick="onboardVehicleType('auto')">
+          <span class="vehicle-icon">🛺</span>Auto
+        </button>
+        <button class="vehicle-btn" id="ob-cab" onclick="onboardVehicleType('cab')">
+          <span class="vehicle-icon">🚗</span>Cab
+        </button>
+        <button class="vehicle-btn" id="ob-bike" onclick="onboardVehicleType('bike')">
+          <span class="vehicle-icon">🏍️</span>Bike
+        </button>
+      </div>
+
+      <div class="form-group"><label>Make (Brand)</label>
+        <input id="ob-make" placeholder="e.g. Maruti, Honda, Bajaj"/>
+      </div>
+      <div class="form-group"><label>Model</label>
+        <input id="ob-model" placeholder="e.g. Swift, City, RE"/>
+      </div>
+      <div class="two-col">
+        <div class="form-group"><label>Color</label>
+          <input id="ob-color" placeholder="e.g. White"/>
+        </div>
+        <div class="form-group"><label>Plate Number</label>
+          <input id="ob-plate" placeholder="e.g. KA01AB1234"/>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="submitOnboarding()" style="margin-top:4px">
+        Start Driving →
+      </button>
+    </div>
+  `;
+  document.body.appendChild(div);
+}
+
+let onboardSelectedType = null;
+function onboardVehicleType(type) {
+  onboardSelectedType = type;
+  ['auto','cab','bike'].forEach(t => {
+    document.getElementById(`ob-${t}`)?.classList.toggle('selected', t === type);
+  });
+}
+
+async function submitOnboarding() {
+  const make  = document.getElementById('ob-make')?.value.trim();
+  const model = document.getElementById('ob-model')?.value.trim();
+  const color = document.getElementById('ob-color')?.value.trim();
+  const plate = document.getElementById('ob-plate')?.value.trim();
+  if (!onboardSelectedType) return toast('Select vehicle type', 'error');
+  if (!make || !model || !color || !plate) return toast('Fill all vehicle details', 'error');
+  try {
+    myProfile = await api('PATCH', '/profile/me', {
+      vehicle_type: onboardSelectedType,
+      vehicle_make: make,
+      vehicle_model: model,
+      vehicle_color: color,
+      vehicle_plate: plate,
+    });
+    document.getElementById('driver-onboarding')?.remove();
+    toast('✅ Vehicle details saved!', 'success');
+    showPage('home');
+    startPassengerPolling();
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+function bookingCardHtml(b, ride, driverProfile) {
   const actions = [];
   if (['pending','accepted','merge_request'].includes(b.status)) {
     actions.push(`<button class="btn btn-sm btn-danger" style="width:auto" onclick="cancelBooking(${b.id})">Cancel</button>`);
   }
   if (b.status === 'accepted') {
-    actions.push(`<button class="btn btn-sm btn-secondary" style="width:auto" onclick="showOtp(${b.id})">🔑 OTP</button>`);
-    actions.push(`<button class="btn btn-sm" style="background:#E74C3C;color:#fff;width:auto" onclick="showSos(${b.id})">🆘 SOS</button>`);
+    actions.push(`<button class="btn btn-sm" style="background:var(--error);color:#fff;width:auto" onclick="showSos(${b.id})">🆘 SOS</button>`);
   }
   if (b.status === 'completed') {
     actions.push(`<button class="btn btn-sm btn-primary" style="width:auto" onclick="showRateModal(${b.id},${ride?.driver_profile_id||0})">⭐ Rate</button>`);
   }
+  if (b.status === 'no_show') {
+    actions.push(`<span style="color:var(--error);font-size:.82rem;font-weight:600">⚠️ No-show recorded</span>`);
+  }
+
+  // Parse fare breakdown
+  let fareLines = '';
+  if (b.fare_breakdown) {
+    fareLines = b.fare_breakdown.split('|').map(part => {
+      const p = part.trim();
+      if (!p) return '';
+      const colonIdx = p.lastIndexOf(':');
+      if (colonIdx === -1) return `<div class="fare-breakdown-row"><span class="label">${p}</span></div>`;
+      const lbl = p.slice(0, colonIdx).trim();
+      const val = p.slice(colonIdx + 1).trim();
+      return `<div class="fare-breakdown-row"><span class="label">${lbl}</span><span>${val}</span></div>`;
+    }).join('');
+  }
+
+  // Vehicle details (shown when accepted)
+  const vIcon = { auto: '🛺', cab: '🚗', bike: '🏍️' }[driverProfile?.vehicle_type] || '🚗';
+  const vehicleHtml = (b.status === 'accepted' && driverProfile?.vehicle_make) ? `
+    <div class="fare-box" style="background:#F0FDF4;border-color:#86EFAC;margin-bottom:12px">
+      <div style="font-size:.78rem;font-weight:700;color:#15803D;margin-bottom:6px">🚗 Your Driver's Vehicle</div>
+      <div style="font-weight:700">${driverProfile.vehicle_color} ${driverProfile.vehicle_make} ${driverProfile.vehicle_model}</div>
+      <div style="font-size:.85rem;color:var(--muted)">Plate: <strong>${driverProfile.vehicle_plate}</strong> · ${vIcon} ${driverProfile.vehicle_type}</div>
+    </div>
+  ` : '';
+
+  // OTP display (prominent)
+  const otpHtml = (b.otp && b.status === 'accepted') ? `
+    <div class="otp-display" style="margin-bottom:12px">
+      <div style="font-size:.8rem;opacity:.7;margin-bottom:6px">Share this OTP with your driver at pickup</div>
+      <div class="otp-code">${b.otp}</div>
+    </div>
+  ` : '';
+
+  // UPI / Cash payment row (only for accepted, unpaid)
+  const paymentHtml = (b.status === 'accepted' && b.payment_status === 'unpaid') ? `
+    <div style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px">Pay</div>
+    <div class="payment-row" style="margin-bottom:10px">
+      <button class="pay-btn ${b.payment_method==='upi'?'selected':''}" onclick="payNow(${b.id},'upi','${b.fare_amount}')">
+        <span class="pay-icon">📱</span><span>Pay Now</span><span style="font-size:.7rem;color:var(--muted)">UPI · ₹${b.fare_amount.toFixed(0)}</span>
+      </button>
+      <button class="pay-btn ${b.payment_method==='cash'?'selected':''}" onclick="payNow(${b.id},'cash','${b.fare_amount}')">
+        <span class="pay-icon">💵</span><span>Cash</span><span style="font-size:.7rem;color:var(--muted)">On delivery</span>
+      </button>
+    </div>
+  ` : '';
+
+  // Backup badge
+  const backupHtml = b.is_backup ? `<div style="font-size:.75rem;background:#FEF3C7;border:1px solid #FCD34D;border-radius:8px;padding:4px 10px;margin-bottom:8px;color:#92400E">🔄 Backup ride — your original driver cancelled</div>` : '';
+
   return `<div class="card">
+    ${backupHtml}
     ${ride ? `<div style="font-weight:700;margin-bottom:4px">${ride.from_address} → ${ride.to_address}</div>
     <div style="font-size:.82rem;color:var(--muted);margin-bottom:8px">🕐 ${fmt(ride.departure_time)}</div>` : ''}
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
       <span class="badge badge-${b.status}">${b.status.replace('_',' ')}</span>
-      <span style="font-weight:700;color:var(--blue)">₹${b.fare_amount.toFixed(0)}</span>
+      <span style="font-weight:800;color:var(--blue);font-size:1.1rem">₹${b.fare_amount.toFixed(0)}</span>
     </div>
-    ${b.otp && b.status === 'accepted' ? `<div style="font-size:.8rem;background:#EBF4FF;border-radius:8px;padding:6px 10px;margin-bottom:8px">🔑 OTP: <strong>${b.otp}</strong></div>` : ''}
-    ${b.driver_note ? `<div style="font-size:.8rem;color:var(--muted)">Driver: ${b.driver_note}</div>` : ''}
+    ${vehicleHtml}
+    ${otpHtml}
+    ${fareLines ? `<div style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">Fare Breakdown</div>${fareLines}` : ''}
+    ${paymentHtml}
+    ${b.driver_note ? `<div style="font-size:.8rem;color:var(--muted);margin-top:8px">Driver: ${b.driver_note}</div>` : ''}
     ${actions.length ? `<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">${actions.join('')}</div>` : ''}
   </div>`;
 }
@@ -1401,19 +2356,49 @@ async function renderProfile() {
         <div class="stat-item"><div class="stat-val">⭐ ${p.average_rating.toFixed(1)}</div><div class="stat-label">Avg Rating</div></div>
         <div class="stat-item"><div class="stat-val">${(p.reliability_score*100).toFixed(0)}%</div><div class="stat-label">Reliability</div></div>
         <div class="stat-item"><div class="stat-val">${p.cancelled_rides}</div><div class="stat-label">Cancelled</div></div>
+        ${p.no_shows > 0 ? `<div class="stat-item"><div class="stat-val" style="color:var(--error)">${p.no_shows}</div><div class="stat-label">No-shows</div></div>` : ''}
       </div>
     </div>
     <div class="two-col" style="align-items:start">
-      <div class="card">
-        <div style="font-size:1rem;font-weight:700;margin-bottom:16px">Edit Profile</div>
-        <div class="form-group"><label>Display Name</label><input id="p-name" value="${p.name}"/></div>
-        <div class="form-group"><label>Phone</label><input id="p-phone" value="${p.phone||''}" placeholder="+91 98765 43210"/></div>
-        <div class="form-group"><label>Bio</label><textarea id="p-bio" rows="3" placeholder="A little about you…">${p.bio||''}</textarea></div>
-        <div class="toggle-row">
-          <span class="toggle-label">🚗 Driver mode</span>
-          <label class="toggle"><input type="checkbox" id="p-driver" ${p.is_driver?'checked':''}/><span class="toggle-slider"></span></label>
+      <div>
+        <div class="card">
+          <div style="font-size:1rem;font-weight:700;margin-bottom:16px">Edit Profile</div>
+          <div class="form-group"><label>Display Name</label><input id="p-name" value="${p.name}"/></div>
+          <div class="form-group"><label>Phone</label><input id="p-phone" value="${p.phone||''}" placeholder="+91 98765 43210"/></div>
+          <div class="form-group"><label>Bio</label><textarea id="p-bio" rows="3" placeholder="A little about you…">${p.bio||''}</textarea></div>
+          <div class="toggle-row">
+            <span class="toggle-label">🚗 Driver mode</span>
+            <label class="toggle"><input type="checkbox" id="p-driver" ${p.is_driver?'checked':''}/><span class="toggle-slider"></span></label>
+          </div>
+          <button class="btn btn-primary" style="margin-top:16px" onclick="saveProfile()">Save Changes</button>
         </div>
-        <button class="btn btn-primary" style="margin-top:16px" onclick="saveProfile()">Save Changes</button>
+
+        ${p.is_driver ? `
+        <div class="card">
+          <div style="font-size:1rem;font-weight:700;margin-bottom:16px">🚗 My Vehicle</div>
+          <div style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:10px">Vehicle Type</div>
+          <div class="vehicle-selector" style="margin-bottom:16px">
+            <button class="vehicle-btn ${p.vehicle_type==='auto'?'selected':''}" id="pv-auto" onclick="profileVehicleType('auto')">
+              <span class="vehicle-icon">🛺</span>Auto
+            </button>
+            <button class="vehicle-btn ${p.vehicle_type==='cab'?'selected':''}" id="pv-cab" onclick="profileVehicleType('cab')">
+              <span class="vehicle-icon">🚗</span>Cab
+            </button>
+            <button class="vehicle-btn ${p.vehicle_type==='bike'?'selected':''}" id="pv-bike" onclick="profileVehicleType('bike')">
+              <span class="vehicle-icon">🏍️</span>Bike
+            </button>
+          </div>
+          <div class="two-col">
+            <div class="form-group"><label>Make</label><input id="p-vmake" value="${p.vehicle_make||''}" placeholder="e.g. Maruti"/></div>
+            <div class="form-group"><label>Model</label><input id="p-vmodel" value="${p.vehicle_model||''}" placeholder="e.g. Swift"/></div>
+          </div>
+          <div class="two-col">
+            <div class="form-group"><label>Color</label><input id="p-vcolor" value="${p.vehicle_color||''}" placeholder="e.g. White"/></div>
+            <div class="form-group"><label>Plate Number</label><input id="p-vplate" value="${p.vehicle_plate||''}" placeholder="KA01AB1234"/></div>
+          </div>
+          <button class="btn btn-primary" onclick="saveVehicleDetails()">Save Vehicle Details</button>
+        </div>
+        ` : ''}
       </div>
       <div>
         <div class="card">
@@ -1425,17 +2410,46 @@ async function renderProfile() {
           <div style="font-size:.88rem;font-weight:700;color:var(--blue);margin-bottom:8px">🧪 Demo Tips</div>
           <div style="font-size:.82rem;color:var(--muted);line-height:1.6">
             1. Load demo rides from Home page<br>
-            2. Search for a ride to see matching<br>
-            3. Enable driver mode to offer rides<br>
-            4. Book → Accept → Complete → Rate
+            2. Find a Ride → tap fields → pick locations<br>
+            3. Select vehicle type → auto-books best ride<br>
+            4. Driver sees live requests → Accept → OTP shown to passenger<br>
+            5. Complete → Rate each other
           </div>
         </div>
       </div>
     </div>
     <div style="text-align:center;color:var(--muted);font-size:.78rem;padding:16px">
-      Rydex Demo · Bangalore · v1.0
+      Rydex Demo · Bangalore · v2.0
     </div>
   `;
+}
+
+let profileSelectedVehicleType = null;
+function profileVehicleType(type) {
+  profileSelectedVehicleType = type;
+  ['auto','cab','bike'].forEach(t => {
+    document.getElementById(`pv-${t}`)?.classList.toggle('selected', t === type);
+  });
+}
+
+async function saveVehicleDetails() {
+  const make  = document.getElementById('p-vmake')?.value.trim();
+  const model = document.getElementById('p-vmodel')?.value.trim();
+  const color = document.getElementById('p-vcolor')?.value.trim();
+  const plate = document.getElementById('p-vplate')?.value.trim();
+  const vtype = profileSelectedVehicleType || myProfile.vehicle_type;
+  if (!make || !model || !color || !plate) return toast('Fill all vehicle fields', 'error');
+  try {
+    myProfile = await api('PATCH', '/profile/me', {
+      vehicle_type: vtype || null,
+      vehicle_make: make,
+      vehicle_model: model,
+      vehicle_color: color,
+      vehicle_plate: plate,
+    });
+    toast('Vehicle details saved!', 'success');
+    renderProfile();
+  } catch(e) { toast(e.message, 'error'); }
 }
 async function saveProfile() {
   const name   = document.getElementById('p-name').value.trim();

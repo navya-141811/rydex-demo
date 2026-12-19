@@ -48,6 +48,31 @@ pwd_context = CryptContext(schemes=["sha256_crypt"], deprecated="auto")
 security = HTTPBearer(auto_error=False)
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Fixed toll list per route pair (from_address → to_address)
+# ─────────────────────────────────────────────────────────────────────────────
+TOLL_LIST: dict[tuple[str, str], float] = {
+    ("Koramangala",   "Whitefield"):       20.0,
+    ("Whitefield",    "Koramangala"):       20.0,
+    ("HSR Layout",    "Whitefield"):        20.0,
+    ("Whitefield",    "HSR Layout"):        20.0,
+    ("Indiranagar",   "Whitefield"):        20.0,
+    ("Whitefield",    "Indiranagar"):       20.0,
+    ("Electronic City", "Indiranagar"):     40.0,
+    ("Indiranagar",   "Electronic City"):   40.0,
+    ("Electronic City", "Koramangala"):     30.0,
+    ("Koramangala",   "Electronic City"):   30.0,
+    ("HSR Layout",    "Manyata Tech Park"): 30.0,
+    ("Manyata Tech Park", "HSR Layout"):    30.0,
+    ("Jayanagar",     "Whitefield"):        25.0,
+    ("Whitefield",    "Jayanagar"):         25.0,
+    ("MG Road",       "Electronic City"):   35.0,
+    ("Electronic City", "MG Road"):         35.0,
+}
+
+def get_toll(from_addr: str, to_addr: str) -> float:
+    return TOLL_LIST.get((from_addr, to_addr), 0.0)
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Database Models
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -73,6 +98,12 @@ class UserProfile(SQLModel, table=True):
     no_shows: int = 0
     average_rating: float = 5.0
     total_ratings: int = 0
+    # Vehicle details (driver only)
+    vehicle_type: Optional[str] = None   # auto | cab | bike
+    vehicle_make: Optional[str] = None   # e.g. Maruti
+    vehicle_model: Optional[str] = None  # e.g. Swift
+    vehicle_color: Optional[str] = None  # e.g. White
+    vehicle_plate: Optional[str] = None  # e.g. KA01AB1234
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -93,7 +124,9 @@ class Ride(SQLModel, table=True):
     estimated_distance_km: float
     estimated_fuel_cost_rs: float
     price_per_seat: float
-    status: str = "active"  # active | cancelled | completed
+    toll_amount: float = 0.0            # fixed toll for this route
+    vehicle_type: Optional[str] = None  # auto | cab | bike (matches driver profile)
+    status: str = "active"              # active | cancelled | completed
     preferences: Optional[str] = None
     is_recurring: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -110,14 +143,17 @@ class Booking(SQLModel, table=True):
     drop_address: str
     drop_lat: float
     drop_lng: float
-    status: str = "pending"  # pending | accepted | rejected | completed | cancelled | merge_request
+    status: str = "pending"  # pending | accepted | rejected | completed | cancelled | merge_request | no_show
     fare_amount: float
     fare_breakdown: Optional[str] = None
     payment_status: str = "unpaid"
+    payment_method: Optional[str] = None  # upi | cash
     driver_note: Optional[str] = None
     passenger_note: Optional[str] = None
     match_score: float = 0.0
+    pickup_detour_km: float = 0.0
     otp: Optional[str] = None
+    is_backup: bool = False   # True if auto-booked as backup
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -159,6 +195,11 @@ class ProfileUpdateRequest(BaseModel):
     phone: Optional[str] = None
     is_driver: Optional[bool] = None
     bio: Optional[str] = None
+    vehicle_type: Optional[str] = None
+    vehicle_make: Optional[str] = None
+    vehicle_model: Optional[str] = None
+    vehicle_color: Optional[str] = None
+    vehicle_plate: Optional[str] = None
 
 
 class OfferRideRequest(BaseModel):
@@ -190,6 +231,7 @@ class SearchRidesRequest(BaseModel):
     flex_minutes_before: int = 60
     flex_minutes_after: int = 60
     seats_needed: int = 1
+    vehicle_type: Optional[str] = None  # filter by vehicle type
 
 
 class BookingRequest(BaseModel):
@@ -210,6 +252,10 @@ class BookingRequest(BaseModel):
 class RespondBookingRequest(BaseModel):
     action: str  # accepted | rejected
     driver_note: Optional[str] = None
+
+
+class CancelBookingRequest(BaseModel):
+    reason: Optional[str] = None
 
 
 class RateRequest(BaseModel):
@@ -287,27 +333,27 @@ def _score_ride(
         "drop_distance_km": round(drop_km, 2),
         "direction_score": round(direction_score, 3),
         "time_score": round(time_score, 3),
-        "score_breakdown": (
-            f"Pickup proximity ({pickup_km:.1f} km): {pickup_score:.2f} | "
-            f"Drop proximity ({drop_km:.1f} km): {drop_score:.2f} | "
-            f"Direction alignment: {direction_score:.2f} | "
-            f"Time match: {time_score:.2f} | "
-            f"Total: {total:.2f}"
-        ),
     }
 
 
 def _calc_fare(ride: Ride, seats: int, detour_km: float) -> tuple[float, str]:
+    """
+    Fare = (base fuel share per seat × seats) + toll (split by seats) + detour surcharge.
+    Person causing detour pays the full detour cost; toll is split equally among all seats.
+    """
     base = ride.price_per_seat * seats
-    detour_surcharge = round(detour_km * 10, 0) if detour_km > 0.5 else 0.0
-    total = base + detour_surcharge
-    breakdown = (
-        f"Base ({seats}x ₹{ride.price_per_seat:.0f}): ₹{base:.0f} | "
-        f"Detour surcharge: ₹{detour_surcharge:.0f} | "
-        f"Total: ₹{total:.0f} | "
-        f"Driver fuel share: ₹{ride.estimated_fuel_cost_rs:.0f} over {ride.estimated_distance_km:.0f} km"
-    )
-    return total, breakdown
+    toll_per_seat = round(ride.toll_amount / max(ride.total_seats, 1), 2)
+    toll_share = round(toll_per_seat * seats, 2)
+    # Detour: ₹10/km, full cost on the person causing detour
+    detour_cost = round(detour_km * 10.0, 2) if detour_km > 0.5 else 0.0
+    total = round(base + toll_share + detour_cost, 2)
+    parts = [f"Fuel share ({seats}×₹{ride.price_per_seat:.0f}): ₹{base:.0f}"]
+    if toll_share > 0:
+        parts.append(f"Toll share: ₹{toll_share:.0f}")
+    if detour_cost > 0:
+        parts.append(f"Detour ({detour_km:.1f} km): ₹{detour_cost:.0f}")
+    parts.append(f"Total: ₹{total:.0f}")
+    return total, " | ".join(parts)
 
 
 def _gen_otp() -> str:
@@ -319,8 +365,93 @@ def _update_reliability(profile: UserProfile) -> float:
     if total == 0:
         return 1.0
     cancel_rate = profile.cancelled_rides / max(1, total)
-    score = 0.6 * (1 - cancel_rate) + 0.4 * (profile.average_rating / 5.0)
+    noshow_rate = profile.no_shows / max(1, total)
+    score = 0.5 * (1 - cancel_rate) + 0.1 * (1 - noshow_rate) + 0.4 * (profile.average_rating / 5.0)
     return round(max(0.0, min(1.0, score)), 3)
+
+
+def _auto_backup_match(
+    cancelled_booking: Booking, db: Session
+) -> Optional[Booking]:
+    """
+    When a driver cancels a ride that has accepted bookings,
+    find the next best active ride and auto-book the passenger.
+    """
+    ride = db.get(Ride, cancelled_booking.ride_id)
+    if not ride:
+        return None
+
+    dep_time = ride.departure_time
+    if dep_time.tzinfo is None:
+        dep_time = dep_time.replace(tzinfo=timezone.utc)
+
+    window_start = dep_time - timedelta(hours=2)
+    window_end = dep_time + timedelta(hours=2)
+
+    # Find active rides (not the cancelled one's driver) going in similar direction
+    candidates = db.exec(
+        select(Ride).where(
+            Ride.status == "active",
+            Ride.seats_available >= cancelled_booking.seats_requested,
+            Ride.id != ride.id,
+        )
+    ).all()
+
+    best_score = 0.0
+    best_ride = None
+    for r in candidates:
+        dep = r.departure_time
+        if dep.tzinfo is None:
+            dep = dep.replace(tzinfo=timezone.utc)
+        if not (window_start <= dep <= window_end):
+            continue
+        # Skip if same driver
+        if r.driver_profile_id == ride.driver_profile_id:
+            continue
+        sc = _score_ride(
+            r,
+            cancelled_booking.pickup_lat,
+            cancelled_booking.pickup_lng,
+            cancelled_booking.drop_lat,
+            cancelled_booking.drop_lng,
+            dep_time,
+        )
+        if sc["match_score"] > best_score:
+            best_score = sc["match_score"]
+            best_ride = (r, sc)
+
+    if not best_ride or best_score < 0.3:
+        return None
+
+    new_ride, sc = best_ride
+    fare, breakdown = _calc_fare(new_ride, cancelled_booking.seats_requested, sc["pickup_distance_km"])
+
+    new_booking = Booking(
+        ride_id=new_ride.id,
+        passenger_profile_id=cancelled_booking.passenger_profile_id,
+        seats_requested=cancelled_booking.seats_requested,
+        pickup_address=cancelled_booking.pickup_address,
+        pickup_lat=cancelled_booking.pickup_lat,
+        pickup_lng=cancelled_booking.pickup_lng,
+        drop_address=cancelled_booking.drop_address,
+        drop_lat=cancelled_booking.drop_lat,
+        drop_lng=cancelled_booking.drop_lng,
+        status="pending",
+        fare_amount=fare,
+        fare_breakdown=breakdown,
+        match_score=sc["match_score"],
+        pickup_detour_km=sc["pickup_distance_km"],
+        otp=_gen_otp(),
+        is_backup=True,
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+        updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
+    )
+    new_ride.seats_available -= cancelled_booking.seats_requested
+    db.add(new_ride)
+    db.add(new_booking)
+    db.commit()
+    db.refresh(new_booking)
+    return new_booking
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -389,6 +520,11 @@ def _profile_dict(p: UserProfile) -> dict:
         "no_shows": p.no_shows,
         "average_rating": p.average_rating,
         "total_ratings": p.total_ratings,
+        "vehicle_type": p.vehicle_type,
+        "vehicle_make": p.vehicle_make,
+        "vehicle_model": p.vehicle_model,
+        "vehicle_color": p.vehicle_color,
+        "vehicle_plate": p.vehicle_plate,
         "created_at": p.created_at.isoformat(),
     }
 
@@ -411,6 +547,8 @@ def _ride_dict(r: Ride) -> dict:
         "estimated_distance_km": r.estimated_distance_km,
         "estimated_fuel_cost_rs": r.estimated_fuel_cost_rs,
         "price_per_seat": r.price_per_seat,
+        "toll_amount": r.toll_amount,
+        "vehicle_type": r.vehicle_type,
         "status": r.status,
         "preferences": r.preferences,
         "is_recurring": r.is_recurring,
@@ -434,10 +572,13 @@ def _booking_dict(b: Booking) -> dict:
         "fare_amount": b.fare_amount,
         "fare_breakdown": b.fare_breakdown,
         "payment_status": b.payment_status,
+        "payment_method": b.payment_method,
         "driver_note": b.driver_note,
         "passenger_note": b.passenger_note,
         "match_score": b.match_score,
+        "pickup_detour_km": b.pickup_detour_km,
         "otp": b.otp,
+        "is_backup": b.is_backup,
         "created_at": b.created_at.isoformat(),
         "updated_at": b.updated_at.isoformat(),
     }
@@ -447,7 +588,7 @@ def _booking_dict(b: Booking) -> dict:
 # App
 # ─────────────────────────────────────────────────────────────────────────────
 
-app = FastAPI(title="Rydex Demo API", version="1.0.0")
+app = FastAPI(title="Rydex Demo API", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -461,6 +602,57 @@ app.add_middleware(
 @app.on_event("startup")
 def on_startup():
     SQLModel.metadata.create_all(engine)
+    # Add new columns to existing tables if they don't exist (SQLite migration)
+    _migrate_db()
+
+
+def _migrate_db():
+    """Add new columns to existing SQLite tables without dropping data."""
+    import sqlite3
+    if not DATABASE_URL.startswith("sqlite"):
+        return
+    db_path = DATABASE_URL.replace("sqlite:///", "")
+    try:
+        conn = sqlite3.connect(db_path)
+        cur = conn.cursor()
+        # UserProfile new columns
+        profile_cols = {
+            "vehicle_type": "TEXT",
+            "vehicle_make": "TEXT",
+            "vehicle_model": "TEXT",
+            "vehicle_color": "TEXT",
+            "vehicle_plate": "TEXT",
+        }
+        cur.execute("PRAGMA table_info(userprofile)")
+        existing = {row[1] for row in cur.fetchall()}
+        for col, typ in profile_cols.items():
+            if col not in existing:
+                cur.execute(f"ALTER TABLE userprofile ADD COLUMN {col} {typ}")
+        # Ride new columns
+        ride_cols = {
+            "toll_amount": "REAL DEFAULT 0.0",
+            "vehicle_type": "TEXT",
+        }
+        cur.execute("PRAGMA table_info(ride)")
+        existing = {row[1] for row in cur.fetchall()}
+        for col, typ in ride_cols.items():
+            if col not in existing:
+                cur.execute(f"ALTER TABLE ride ADD COLUMN {col} {typ}")
+        # Booking new columns
+        booking_cols = {
+            "payment_method": "TEXT",
+            "pickup_detour_km": "REAL DEFAULT 0.0",
+            "is_backup": "INTEGER DEFAULT 0",
+        }
+        cur.execute("PRAGMA table_info(booking)")
+        existing = {row[1] for row in cur.fetchall()}
+        for col, typ in booking_cols.items():
+            if col not in existing:
+                cur.execute(f"ALTER TABLE booking ADD COLUMN {col} {typ}")
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"Migration warning: {e}")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -538,6 +730,16 @@ def update_profile(
         profile.is_driver = req.is_driver
     if req.bio is not None:
         profile.bio = req.bio
+    if req.vehicle_type is not None:
+        profile.vehicle_type = req.vehicle_type
+    if req.vehicle_make is not None:
+        profile.vehicle_make = req.vehicle_make
+    if req.vehicle_model is not None:
+        profile.vehicle_model = req.vehicle_model
+    if req.vehicle_color is not None:
+        profile.vehicle_color = req.vehicle_color
+    if req.vehicle_plate is not None:
+        profile.vehicle_plate = req.vehicle_plate
     db.add(profile)
     db.commit()
     db.refresh(profile)
@@ -566,6 +768,9 @@ def offer_ride(
     if not profile.is_driver:
         raise HTTPException(status_code=403, detail="Enable driver mode in your profile first")
 
+    # Automatically apply the fixed toll for this route
+    toll = get_toll(req.from_address, req.to_address)
+
     ride = Ride(
         driver_profile_id=profile.id,
         from_address=req.from_address,
@@ -582,6 +787,8 @@ def offer_ride(
         estimated_distance_km=req.estimated_distance_km,
         estimated_fuel_cost_rs=req.estimated_fuel_cost_rs,
         price_per_seat=req.price_per_seat,
+        toll_amount=toll,
+        vehicle_type=profile.vehicle_type,  # auto-set from driver profile
         preferences=req.preferences,
         is_recurring=req.is_recurring,
     )
@@ -597,12 +804,15 @@ def search_rides(req: SearchRidesRequest, db: Session = Depends(get_db)):
     window_start = req.departure_time - timedelta(minutes=req.flex_minutes_before + 120)
     window_end = req.departure_time + timedelta(minutes=req.flex_minutes_after + 120)
 
-    rides = db.exec(
-        select(Ride).where(
-            Ride.status == "active",
-            Ride.seats_available >= req.seats_needed,
-        )
-    ).all()
+    query = select(Ride).where(
+        Ride.status == "active",
+        Ride.seats_available >= req.seats_needed,
+    )
+    # Filter by vehicle type if specified
+    if req.vehicle_type:
+        query = query.where(Ride.vehicle_type == req.vehicle_type)
+
+    rides = db.exec(query).all()
 
     results = []
     for ride in rides:
@@ -738,6 +948,7 @@ def request_booking(
         fare_amount=fare,
         fare_breakdown=breakdown,
         match_score=req.match_score,
+        pickup_detour_km=req.pickup_detour_km,
         passenger_note=req.passenger_note,
         otp=otp,
         updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
@@ -765,7 +976,12 @@ def get_my_bookings(
     result = []
     for b in bookings:
         ride = db.get(Ride, b.ride_id)
-        result.append({"booking": _booking_dict(b), "ride": _ride_dict(ride) if ride else None})
+        driver = db.get(UserProfile, ride.driver_profile_id) if ride else None
+        result.append({
+            "booking": _booking_dict(b),
+            "ride": _ride_dict(ride) if ride else None,
+            "driver_profile": _profile_dict(driver) if driver else None,
+        })
     return result
 
 
@@ -780,6 +996,43 @@ def get_bookings_for_my_rides(
     bookings = db.exec(
         select(Booking)
         .where(Booking.ride_id.in_(ride_ids))
+        .order_by(Booking.created_at.desc())
+    ).all()
+    result = []
+    for b in bookings:
+        pax = db.get(UserProfile, b.passenger_profile_id)
+        ride = db.get(Ride, b.ride_id)
+        result.append({
+            "booking": _booking_dict(b),
+            "passenger_profile": _profile_dict(pax) if pax else None,
+            "ride": _ride_dict(ride) if ride else None,
+        })
+    return result
+
+
+@app.get("/bookings/driver/pending")
+def get_pending_bookings_for_driver(
+    profile: UserProfile = Depends(get_profile), db: Session = Depends(get_db)
+):
+    """
+    Polling endpoint (called every 3s by driver dashboard).
+    Returns only pending and merge_request bookings for driver's active rides.
+    """
+    my_rides = db.exec(
+        select(Ride).where(
+            Ride.driver_profile_id == profile.id,
+            Ride.status == "active",
+        )
+    ).all()
+    if not my_rides:
+        return []
+    ride_ids = [r.id for r in my_rides]
+    bookings = db.exec(
+        select(Booking)
+        .where(
+            Booking.ride_id.in_(ride_ids),
+            Booking.status.in_(["pending", "merge_request"]),
+        )
         .order_by(Booking.created_at.desc())
     ).all()
     result = []
@@ -830,6 +1083,7 @@ def respond_to_booking(
 @app.post("/bookings/{booking_id}/cancel")
 def cancel_booking(
     booking_id: int,
+    req: CancelBookingRequest = CancelBookingRequest(),
     profile: UserProfile = Depends(get_profile),
     db: Session = Depends(get_db),
 ):
@@ -841,9 +1095,20 @@ def cancel_booking(
     if booking.status == "cancelled":
         raise HTTPException(status_code=400, detail="Already cancelled")
 
-    if booking.status not in ("rejected", "completed"):
-        ride = db.get(Ride, booking.ride_id)
-        if ride:
+    # 5-minute cancellation window penalty
+    ride = db.get(Ride, booking.ride_id)
+    late_cancel = False
+    if ride:
+        dep = ride.departure_time
+        if dep.tzinfo is None:
+            dep = dep.replace(tzinfo=timezone.utc)
+        now = datetime.now(timezone.utc)
+        mins_to_dep = (dep - now).total_seconds() / 60
+        # Within 5 mins of departure = penalty
+        if mins_to_dep <= 5:
+            late_cancel = True
+        # Return seats only if not already rejected/completed
+        if booking.status not in ("rejected", "completed"):
             ride.seats_available += booking.seats_requested
             db.add(ride)
 
@@ -852,11 +1117,14 @@ def cancel_booking(
     db.add(booking)
 
     profile.cancelled_rides += 1
+    if late_cancel:
+        # Heavier penalty for late cancel
+        profile.no_shows += 1
     profile.reliability_score = _update_reliability(profile)
     db.add(profile)
     db.commit()
     db.refresh(booking)
-    return _booking_dict(booking)
+    return {**_booking_dict(booking), "late_cancel_penalty": late_cancel}
 
 
 @app.post("/bookings/{booking_id}/complete")
@@ -893,6 +1161,173 @@ def complete_booking(
     db.commit()
     db.refresh(booking)
     return _booking_dict(booking)
+
+
+@app.post("/bookings/{booking_id}/no-show")
+def mark_no_show(
+    booking_id: int,
+    profile: UserProfile = Depends(get_profile),
+    db: Session = Depends(get_db),
+):
+    """
+    Driver marks passenger as no-show (or called by auto-cancel job).
+    Triggers reliability penalty on the passenger.
+    """
+    booking = db.get(Booking, booking_id)
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+
+    ride = db.get(Ride, booking.ride_id)
+    if not ride or ride.driver_profile_id != profile.id:
+        raise HTTPException(status_code=403, detail="Not your ride")
+    if booking.status != "accepted":
+        raise HTTPException(status_code=400, detail="Booking must be accepted to mark no-show")
+
+    booking.status = "no_show"
+    booking.payment_status = "waived"
+    booking.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    db.add(booking)
+
+    # Penalise passenger
+    pax = db.get(UserProfile, booking.passenger_profile_id)
+    if pax:
+        pax.no_shows += 1
+        pax.reliability_score = _update_reliability(pax)
+        db.add(pax)
+
+    # Driver still gets credit (they showed up)
+    profile.total_rides_as_driver += 1
+    profile.reliability_score = _update_reliability(profile)
+    db.add(profile)
+
+    db.commit()
+    db.refresh(booking)
+    return _booking_dict(booking)
+
+
+@app.post("/bookings/{booking_id}/driver-cancel")
+def driver_cancel_booking(
+    booking_id: int,
+    profile: UserProfile = Depends(get_profile),
+    db: Session = Depends(get_db),
+):
+    """
+    Driver cancels an accepted booking. Triggers backup matching for the passenger.
+    """
+    booking = db.get(Booking, booking_id)
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+
+    ride = db.get(Ride, booking.ride_id)
+    if not ride or ride.driver_profile_id != profile.id:
+        raise HTTPException(status_code=403, detail="Not your ride")
+    if booking.status not in ("pending", "accepted", "merge_request"):
+        raise HTTPException(status_code=400, detail=f"Cannot cancel booking in {booking.status} state")
+
+    # Return seats
+    ride.seats_available += booking.seats_requested
+    db.add(ride)
+
+    # Penalty on driver for late cancel
+    dep = ride.departure_time
+    if dep.tzinfo is None:
+        dep = dep.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    if (dep - now).total_seconds() / 60 <= 60:  # within 1 hour
+        profile.cancelled_rides += 1
+        profile.reliability_score = _update_reliability(profile)
+        db.add(profile)
+
+    old_status = booking.status
+    booking.status = "cancelled"
+    booking.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    db.add(booking)
+    db.commit()
+
+    # Try to find backup match for the passenger
+    backup_booking = None
+    if old_status == "accepted":
+        backup_booking = _auto_backup_match(booking, db)
+
+    return {
+        "cancelled_booking": _booking_dict(booking),
+        "backup_booking": _booking_dict(backup_booking) if backup_booking else None,
+        "backup_found": backup_booking is not None,
+    }
+
+
+@app.post("/bookings/{booking_id}/set-payment")
+def set_payment_method(
+    booking_id: int,
+    method: str,
+    profile: UserProfile = Depends(get_profile),
+    db: Session = Depends(get_db),
+):
+    """Passenger chooses UPI or cash payment method."""
+    if method not in ("upi", "cash"):
+        raise HTTPException(status_code=400, detail="Method must be 'upi' or 'cash'")
+    booking = db.get(Booking, booking_id)
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    if booking.passenger_profile_id != profile.id:
+        raise HTTPException(status_code=403, detail="Not your booking")
+    booking.payment_method = method
+    if method == "cash":
+        booking.payment_status = "cash_on_delivery"
+    booking.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    db.add(booking)
+    db.commit()
+    db.refresh(booking)
+    return _booking_dict(booking)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# No-show auto-check endpoint (called by frontend polling or cron)
+# ─────────────────────────────────────────────────────────────────────────────
+
+@app.post("/jobs/check-noshows")
+def check_no_shows(db: Session = Depends(get_db)):
+    """
+    Auto-cancel accepted bookings where departure was >10 minutes ago
+    and OTP has never been used (payment_status still unpaid).
+    Penalises the passenger.
+    """
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    cutoff = now - timedelta(minutes=10)
+
+    # Find accepted bookings on rides that departed >10 min ago
+    stale_bookings = db.exec(
+        select(Booking).where(
+            Booking.status == "accepted",
+            Booking.payment_status == "unpaid",
+        )
+    ).all()
+
+    cancelled = []
+    for b in stale_bookings:
+        ride = db.get(Ride, b.ride_id)
+        if not ride:
+            continue
+        dep = ride.departure_time
+        if dep > cutoff:
+            continue  # not past the cutoff yet
+
+        # Mark as no_show
+        b.status = "no_show"
+        b.payment_status = "waived"
+        b.updated_at = now
+        db.add(b)
+
+        pax = db.get(UserProfile, b.passenger_profile_id)
+        if pax:
+            pax.no_shows += 1
+            pax.reliability_score = _update_reliability(pax)
+            db.add(pax)
+
+        cancelled.append(b.id)
+
+    db.commit()
+    return {"auto_cancelled": cancelled, "count": len(cancelled)}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1021,7 +1456,7 @@ def submit_rating(
     db: Session = Depends(get_db),
 ):
     booking = db.get(Booking, req.booking_id)
-    if not booking or booking.status != "completed":
+    if not booking or booking.status not in ("completed", "no_show"):
         raise HTTPException(status_code=400, detail="Can only rate completed bookings")
 
     existing = db.exec(
@@ -1131,33 +1566,41 @@ def get_sos_contacts():
 # ─────────────────────────────────────────────────────────────────────────────
 
 DEMO_LOCATIONS = {
-    "HSR Layout":       (12.9116, 77.6473),
-    "Koramangala":      (12.9352, 77.6245),
-    "Indiranagar":      (12.9784, 77.6408),
-    "Jayanagar":        (12.9250, 77.5938),
-    "Whitefield":       (12.9698, 77.7500),
-    "Electronic City":  (12.8458, 77.6603),
-    "MG Road":          (12.9757, 77.6011),
-    "Manyata Tech Park":(13.0475, 77.6218),
-    "Bangalore City":   (12.9716, 77.5946),
+    "HSR Layout":        (12.9116, 77.6473),
+    "Koramangala":       (12.9352, 77.6245),
+    "Indiranagar":       (12.9784, 77.6408),
+    "Jayanagar":         (12.9250, 77.5938),
+    "Whitefield":        (12.9698, 77.7500),
+    "Electronic City":   (12.8458, 77.6603),
+    "MG Road":           (12.9757, 77.6011),
+    "Manyata Tech Park": (13.0475, 77.6218),
+    "Bangalore City":    (12.9716, 77.5946),
+    "Marathahalli":      (12.9591, 77.6974),
 }
 
 DEMO_RIDES_DATA = [
-    ("HSR Layout", "Manyata Tech Park", 3, 200, "No smoking"),
-    ("Koramangala", "Whitefield", 2, 180, "Music ok"),
-    ("Indiranagar", "Electronic City", 4, 250, "AC car"),
-    ("Jayanagar", "MG Road", 2, 100, None),
-    ("HSR Layout", "Electronic City", 3, 220, "Women only"),
-    ("Manyata Tech Park", "Koramangala", 4, 160, "Luggage ok"),
-    ("Whitefield", "Bangalore City", 2, 300, "Early morning ride"),
-    ("Electronic City", "Indiranagar", 3, 240, "No pets"),
+    # (from, to, seats, fuel_cost, pref, vehicle_type)
+    ("HSR Layout",    "Manyata Tech Park", 3, 200, "No smoking",        "cab"),
+    ("Koramangala",   "Whitefield",        2, 180, "Music ok",          "cab"),
+    ("Indiranagar",   "Electronic City",   4, 250, "AC car",            "cab"),
+    ("Jayanagar",     "MG Road",           2, 100, None,                "auto"),
+    ("HSR Layout",    "Electronic City",   3, 220, "Women only",        "cab"),
+    ("Manyata Tech Park", "Koramangala",   4, 160, "Luggage ok",        "cab"),
+    ("Whitefield",    "Bangalore City",    2, 300, "Early morning ride", "bike"),
+    ("Electronic City", "Indiranagar",     3, 240, "No pets",           "auto"),
+    ("Marathahalli",  "MG Road",           2, 150, "Music ok",          "cab"),
 ]
+
+DRIVER_VEHICLE_DATA = {
+    "arjun@rydex.demo":  ("cab",  "Maruti",  "Swift Dzire", "White",  "KA01AB1234"),
+    "priya@rydex.demo":  ("cab",  "Honda",   "City",        "Silver", "KA02CD5678"),
+    "meera@rydex.demo":  ("auto", "Bajaj",   "RE",          "Yellow", "KA03EF9012"),
+}
 
 
 @app.post("/seed/demo")
 def seed_demo(db: Session = Depends(get_db)):
     """Creates demo driver accounts + rides for testing."""
-    # Create a system driver if not exists
     drivers = []
     driver_data = [
         ("arjun@rydex.demo", "Arjun Kumar"),
@@ -1165,6 +1608,7 @@ def seed_demo(db: Session = Depends(get_db)):
         ("meera@rydex.demo", "Meera Nair"),
     ]
     for email, name in driver_data:
+        vtype, vmake, vmodel, vcolor, vplate = DRIVER_VEHICLE_DATA[email]
         user = db.exec(select(User).where(User.email == email)).first()
         if not user:
             user = User(email=email, hashed_password=_hash_pw("demo1234"))
@@ -1180,12 +1624,22 @@ def seed_demo(db: Session = Depends(get_db)):
                 average_rating=round(4.3 + random.random() * 0.6, 1),
                 total_rides_as_driver=random.randint(10, 80),
                 reliability_score=round(0.85 + random.random() * 0.14, 2),
+                vehicle_type=vtype,
+                vehicle_make=vmake,
+                vehicle_model=vmodel,
+                vehicle_color=vcolor,
+                vehicle_plate=vplate,
             )
             db.add(profile)
             db.commit()
             db.refresh(profile)
         else:
             profile.is_driver = True
+            profile.vehicle_type = vtype
+            profile.vehicle_make = vmake
+            profile.vehicle_model = vmodel
+            profile.vehicle_color = vcolor
+            profile.vehicle_plate = vplate
             db.add(profile)
             db.commit()
             db.refresh(profile)
@@ -1193,14 +1647,17 @@ def seed_demo(db: Session = Depends(get_db)):
 
     base_time = datetime.now(timezone.utc) + timedelta(hours=2)
     created = 0
-    for i, (from_name, to_name, seats, fuel, pref) in enumerate(DEMO_RIDES_DATA):
+    for i, (from_name, to_name, seats, fuel, pref, vtype) in enumerate(DEMO_RIDES_DATA):
         from_coords = DEMO_LOCATIONS[from_name]
         to_coords = DEMO_LOCATIONS[to_name]
         dist = haversine_km(from_coords[0], from_coords[1], to_coords[0], to_coords[1])
         price = round(fuel / seats, 0)
-        driver = drivers[i % len(drivers)]
+        toll = get_toll(from_name, to_name)
 
-        # Check if already seeded (avoid duplicates)
+        # Pick a driver that matches vehicle type
+        matching_drivers = [d for d in drivers if d.vehicle_type == vtype]
+        driver = matching_drivers[i % len(matching_drivers)] if matching_drivers else drivers[i % len(drivers)]
+
         existing = db.exec(
             select(Ride).where(
                 Ride.driver_profile_id == driver.id,
@@ -1228,6 +1685,8 @@ def seed_demo(db: Session = Depends(get_db)):
             estimated_distance_km=round(dist, 1),
             estimated_fuel_cost_rs=fuel,
             price_per_seat=price,
+            toll_amount=toll,
+            vehicle_type=vtype,
             preferences=pref,
             is_recurring=False,
         )
@@ -1242,21 +1701,19 @@ def seed_demo(db: Session = Depends(get_db)):
 def seed_scenario(db: Session = Depends(get_db)):
     """
     Seeds the specific demo scenario:
-      - Driver  : Arjun (arjun@rydex.demo / demo1234)
-        Posts:  Koramangala → Whitefield, departs in 2 h, 3 seats, ₹90/seat
+      - Driver  : Arjun (arjun@rydex.demo / demo1234) — Cab, Maruti Swift Dzire, White, KA01AB1234
+        Posts:  Koramangala → Whitefield, departs in 2 h, 3 seats, ₹90/seat, toll ₹20
       - Passenger 1 : Sneha (sneha@rydex.demo / demo1234)
-        Books from Indiranagar → Whitefield  (midway pickup, same destination)
-        Status → accepted by driver
+        Books from Indiranagar → Whitefield — status: accepted
       - Passenger 2 : Meera (meera@rydex.demo / demo1234)
         Sends a MERGE REQUEST from HSR Layout → Whitefield
-        (Sneha can accept / reject the merge from her app)
-
-    Call this once before your demo. Everyone logs in on their own device.
     """
     now = datetime.now(timezone.utc)
 
-    # ── Helper: get-or-create user+profile ──────────────────────────────────
     def _ensure(email: str, name: str, is_driver: bool) -> UserProfile:
+        vtype, vmake, vmodel, vcolor, vplate = DRIVER_VEHICLE_DATA.get(
+            email, (None, None, None, None, None)
+        )
         user = db.exec(select(User).where(User.email == email)).first()
         if not user:
             user = User(email=email, hashed_password=_hash_pw("demo1234"))
@@ -1268,19 +1725,27 @@ def seed_scenario(db: Session = Depends(get_db)):
                 average_rating=4.8, total_rides_as_driver=12 if is_driver else 0,
                 total_rides_as_passenger=0 if is_driver else 5,
                 reliability_score=0.96 if is_driver else 0.91,
+                vehicle_type=vtype, vehicle_make=vmake,
+                vehicle_model=vmodel, vehicle_color=vcolor, vehicle_plate=vplate,
             )
             db.add(profile); db.commit(); db.refresh(profile)
         else:
             profile.is_driver = is_driver
+            if vtype:
+                profile.vehicle_type = vtype
+                profile.vehicle_make = vmake
+                profile.vehicle_model = vmodel
+                profile.vehicle_color = vcolor
+                profile.vehicle_plate = vplate
             db.add(profile); db.commit(); db.refresh(profile)
         return profile
 
-    arjun  = _ensure("arjun@rydex.demo",  "Arjun Kumar",  True)
-    sneha  = _ensure("sneha@rydex.demo",  "Sneha Patel",  False)
-    meera  = _ensure("meera@rydex.demo",  "Meera Nair",   False)
+    arjun = _ensure("arjun@rydex.demo", "Arjun Kumar", True)
+    sneha = _ensure("sneha@rydex.demo", "Sneha Patel",  False)
+    meera = _ensure("meera@rydex.demo", "Meera Nair",   False)
 
-    # ── Ride: Koramangala → Whitefield ──────────────────────────────────────
     dep = (now + timedelta(hours=2)).replace(tzinfo=None)
+    toll = get_toll("Koramangala", "Whitefield")
     ride = db.exec(
         select(Ride).where(
             Ride.driver_profile_id == arjun.id,
@@ -1297,12 +1762,13 @@ def seed_scenario(db: Session = Depends(get_db)):
             flex_minutes_before=15, flex_minutes_after=15,
             total_seats=3, seats_available=3,
             estimated_distance_km=18.5, estimated_fuel_cost_rs=185,
-            price_per_seat=62, status="active",
+            price_per_seat=62, toll_amount=toll,
+            vehicle_type=arjun.vehicle_type or "cab",
+            status="active",
             preferences="Music ok, no smoking",
         )
         db.add(ride); db.commit(); db.refresh(ride)
 
-    # ── Sneha books from Indiranagar (midway) → Whitefield ──────────────────
     sneha_booking = db.exec(
         select(Booking).where(
             Booking.ride_id == ride.id,
@@ -1312,17 +1778,18 @@ def seed_scenario(db: Session = Depends(get_db)):
     ).first()
     if not sneha_booking:
         otp_s = _gen_otp()
+        # Fare: base + toll share (20/3 ≈ 7) = ~69
+        fare_s = round(62 + toll / ride.total_seats, 2)
         sneha_booking = Booking(
             ride_id=ride.id,
             passenger_profile_id=sneha.id,
             seats_requested=1,
-            pickup_address="Indiranagar",   pickup_lat=12.9784, pickup_lng=77.6408,
-            drop_address="Whitefield",      drop_lat=12.9698,   drop_lng=77.7500,
+            pickup_address="Indiranagar", pickup_lat=12.9784, pickup_lng=77.6408,
+            drop_address="Whitefield",   drop_lat=12.9698,   drop_lng=77.7500,
             status="accepted",
-            fare_amount=62.0,
-            fare_breakdown="Base (1×₹62): ₹62 | Detour: ₹0 | Total: ₹62",
-            match_score=0.87,
-            otp=otp_s,
+            fare_amount=fare_s,
+            fare_breakdown=f"Fuel share (1×₹62): ₹62 | Toll share: ₹{toll/ride.total_seats:.0f} | Total: ₹{fare_s:.0f}",
+            match_score=0.87, otp=otp_s,
             created_at=now.replace(tzinfo=None),
             updated_at=now.replace(tzinfo=None),
         )
@@ -1331,7 +1798,6 @@ def seed_scenario(db: Session = Depends(get_db)):
         db.add(ride)
         db.commit(); db.refresh(sneha_booking)
 
-    # ── Meera sends merge request from HSR Layout → Whitefield ───────────────
     meera_booking = db.exec(
         select(Booking).where(
             Booking.ride_id == ride.id,
@@ -1341,17 +1807,17 @@ def seed_scenario(db: Session = Depends(get_db)):
     ).first()
     if not meera_booking:
         otp_m = _gen_otp()
+        fare_m = round(62 + toll / ride.total_seats, 2)
         meera_booking = Booking(
             ride_id=ride.id,
             passenger_profile_id=meera.id,
             seats_requested=1,
-            pickup_address="HSR Layout",    pickup_lat=12.9116, pickup_lng=77.6473,
-            drop_address="Whitefield",      drop_lat=12.9698,   drop_lng=77.7500,
+            pickup_address="HSR Layout", pickup_lat=12.9116, pickup_lng=77.6473,
+            drop_address="Whitefield",  drop_lat=12.9698,   drop_lng=77.7500,
             status="merge_request",
-            fare_amount=75.0,
-            fare_breakdown="Base (1×₹62): ₹62 | Detour (HSR detour 1.3 km): ₹13 | Total: ₹75",
-            match_score=0.72,
-            otp=otp_m,
+            fare_amount=fare_m,
+            fare_breakdown=f"Fuel share (1×₹62): ₹62 | Toll share: ₹{toll/ride.total_seats:.0f} | Total: ₹{fare_m:.0f}",
+            match_score=0.72, otp=otp_m,
             created_at=now.replace(tzinfo=None),
             updated_at=now.replace(tzinfo=None),
         )
@@ -1365,21 +1831,19 @@ def seed_scenario(db: Session = Depends(get_db)):
         "ride": {
             "id": ride.id,
             "route": f"{ride.from_address} → {ride.to_address}",
+            "vehicle_type": ride.vehicle_type,
+            "toll": ride.toll_amount,
             "departure": dep.isoformat(),
             "seats_available": ride.seats_available,
             "price_per_seat": ride.price_per_seat,
         },
         "accounts": [
-            {"role": "Driver",       "email": "arjun@rydex.demo",  "password": "demo1234", "name": "Arjun Kumar",  "action": "Open My Rides → see incoming requests"},
-            {"role": "Passenger 1",  "email": "sneha@rydex.demo",  "password": "demo1234", "name": "Sneha Patel",  "action": "Open My Rides → see accepted booking + OTP + merge request from Meera"},
-            {"role": "Passenger 2",  "email": "meera@rydex.demo",  "password": "demo1234", "name": "Meera Nair",   "action": "Open My Rides → see pending merge request"},
-        ],
-        "demo_flow": [
-            "1. Arjun (driver) logs in → My Rides → sees Meera's merge request → can Accept/Reject",
-            "2. Sneha logs in → My Rides → sees her accepted booking → taps OTP to show driver",
-            "3. Sneha also sees Meera's merge request banner → Accept saves Sneha ₹9 (ride-share discount)",
-            "4. Meera logs in → My Rides → see her merge_request status update live",
-            "5. After ride: Arjun marks Sneha's booking Complete → both can rate each other",
+            {"role": "Driver",      "email": "arjun@rydex.demo", "password": "demo1234",
+             "vehicle": f"{arjun.vehicle_color} {arjun.vehicle_make} {arjun.vehicle_model} · {arjun.vehicle_plate}"},
+            {"role": "Passenger 1", "email": "sneha@rydex.demo", "password": "demo1234",
+             "action": "My Rides → see accepted booking + OTP"},
+            {"role": "Passenger 2", "email": "meera@rydex.demo", "password": "demo1234",
+             "action": "My Rides → see pending merge request"},
         ],
     }
 
