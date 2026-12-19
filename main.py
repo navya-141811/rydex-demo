@@ -610,6 +610,7 @@ def on_startup():
         with Session(engine) as db:
             if db.exec(select(User)).first() is None:
                 _seed_scenario(db)
+                _seed_demo(db)
     except Exception:
         pass
 
@@ -747,6 +748,11 @@ def _ensure_active_route(profile: UserProfile, db: Session) -> None:
             db.commit()
             return
         seats = 1 if profile.vehicle_type == "bike" else 3
+        # Vehicle-tier pricing: cab full fare, auto mid, bike lowest
+        fuel, price = {
+            "bike": (80, 30),
+            "auto": (120, 42),
+        }.get(profile.vehicle_type, (185, 62))
         db.add(
             Ride(
                 driver_profile_id=profile.id,
@@ -755,8 +761,8 @@ def _ensure_active_route(profile: UserProfile, db: Session) -> None:
                 departure_time=now + timedelta(hours=2),
                 flex_minutes_before=120, flex_minutes_after=120,
                 total_seats=seats, seats_available=seats,
-                estimated_distance_km=18.5, estimated_fuel_cost_rs=185,
-                price_per_seat=62, toll_amount=get_toll("Koramangala", "Whitefield"),
+                estimated_distance_km=18.5, estimated_fuel_cost_rs=fuel,
+                price_per_seat=price, toll_amount=get_toll("Koramangala", "Whitefield"),
                 vehicle_type=profile.vehicle_type or "cab",
                 status="active",
                 preferences="Default rider route",
@@ -1026,6 +1032,30 @@ def request_booking(
     db.commit()
     db.refresh(booking)
     return _booking_dict(booking)
+
+
+@app.get("/bookings/frequent")
+def my_frequent_routes(
+    profile: UserProfile = Depends(get_profile),
+    db: Session = Depends(get_db),
+):
+    """
+    Top recurring pickup→drop pairs from the passenger's own booking history.
+    Powers the 'frequent route' suggestions on the passenger dashboard.
+    """
+    bookings = db.exec(
+        select(Booking).where(Booking.passenger_profile_id == profile.id)
+    ).all()
+    counts: dict = {}
+    for b in bookings:
+        if b.status not in ("completed", "accepted", "no_show"):
+            continue
+        key = (b.pickup_address or "?", b.drop_address or "?")
+        entry = counts.setdefault(
+            key, {"from": b.pickup_address, "to": b.drop_address, "times": 0}
+        )
+        entry["times"] += 1
+    return sorted(counts.values(), key=lambda x: -x["times"])[:3]
 
 
 @app.get("/bookings/my")
@@ -1645,26 +1675,31 @@ DEMO_LOCATIONS = {
 
 DEMO_RIDES_DATA = [
     # (from, to, seats, fuel_cost, pref, vehicle_type)
+    # Pricing model: cabs carry the full fuel cost; autos/bikes are materially cheaper.
     ("HSR Layout",    "Manyata Tech Park", 3, 200, "No smoking",        "cab"),
     ("Koramangala",   "Whitefield",        2, 180, "Music ok",          "cab"),
     ("Indiranagar",   "Electronic City",   4, 250, "AC car",            "cab"),
-    ("Jayanagar",     "MG Road",           2, 100, None,                "auto"),
-    ("HSR Layout",    "Electronic City",   3, 220, "Women only",        "cab"),
+    ("Jayanagar",     "MG Road",           2, 60,  None,                "auto"),
+    ("HSR Layout",    "Electronic City",  3, 220, "Women only",        "cab"),
     ("Manyata Tech Park", "Koramangala",   4, 160, "Luggage ok",        "cab"),
-    ("Whitefield",    "Bangalore City",    2, 300, "Early morning ride", "bike"),
-    ("Electronic City", "Indiranagar",     3, 240, "No pets",           "auto"),
+    ("Whitefield",    "Bangalore City",    1, 60,  "Early morning ride", "bike"),
+    ("Electronic City", "Indiranagar",     3, 70,  "No pets",           "auto"),
     ("Marathahalli",  "MG Road",           2, 150, "Music ok",          "cab"),
 ]
 
 DRIVER_VEHICLE_DATA = {
     "arjun@rydex.demo":  ("cab",  "Maruti",  "Swift Dzire", "White",  "KA01AB1234"),
-    "priya@rydex.demo":  ("cab",  "Honda",   "City",        "Silver", "KA02CD5678"),
+    "priya@rydex.demo":  ("auto", "Bajaj",   "RE",          "Yellow", "KA02CD5678"),
     "meera@rydex.demo":  ("auto", "Bajaj",   "RE",          "Yellow", "KA03EF9012"),
 }
 
 
 @app.post("/seed/demo")
-def seed_demo(db: Session = Depends(get_db)):
+def seed_demo_endpoint(db: Session = Depends(get_db)):
+    return _seed_demo(db)
+
+
+def _seed_demo(db: Session):
     """Creates demo driver accounts + rides for testing."""
     drivers = []
     driver_data = [
@@ -1716,7 +1751,9 @@ def seed_demo(db: Session = Depends(get_db)):
         from_coords = DEMO_LOCATIONS[from_name]
         to_coords = DEMO_LOCATIONS[to_name]
         dist = haversine_km(from_coords[0], from_coords[1], to_coords[0], to_coords[1])
-        price = round(fuel / seats, 0)
+        # Explicit vehicle-tier pricing: cab comfortably above auto above bike
+        tier_price = {"cab": 55 + (i % 4) * 10, "auto": 30 + (i % 3) * 5, "bike": 25}[vtype]
+        price = float(tier_price)
         toll = get_toll(from_name, to_name)
 
         # Pick a driver that matches vehicle type
@@ -1760,6 +1797,34 @@ def seed_demo(db: Session = Depends(get_db)):
 
     db.commit()
     return {"message": f"Seeded {created} demo rides.", "total_locations": len(DEMO_LOCATIONS)}
+
+
+@app.post("/seed/reprice")
+def reprice_active_rides(db: Session = Depends(get_db)):
+    """
+    One-shot alignment of live ride prices to the vehicle-tier model:
+    cabs keep full fare, autos ~60%, bikes ~45%. Keeps the demo honest
+    about 'cab costs more than auto' without recreating rides.
+    """
+    factor = {"auto": 0.6, "bike": 0.45}
+    floor_price = {"cab": 55, "auto": 28, "bike": 22}
+    changed = 0
+    for r in db.exec(select(Ride).where(Ride.status == "active")).all():
+        vt = r.vehicle_type
+        floor = floor_price.get(vt)
+        if floor is None:
+            continue
+        if vt == "cab":
+            new_price = max(floor, round(r.price_per_seat))
+        else:
+            new_price = max(floor, round(r.price_per_seat * factor[vt]))
+        if new_price != r.price_per_seat:
+            r.price_per_seat = new_price
+            r.estimated_fuel_cost_rs = max(40, round(r.estimated_fuel_cost_rs * f))
+            db.add(r)
+            changed += 1
+    db.commit()
+    return {"repriced": changed}
 
 
 @app.post("/seed/scenario")
@@ -1812,6 +1877,18 @@ def _seed_scenario(db: Session):
     arjun = _ensure("arjun@rydex.demo", "Arjun Kumar", True)
     sneha = _ensure("sneha@rydex.demo", "Sneha Patel",  False)
     meera = _ensure("meera@rydex.demo", "Meera Nair",   False)
+
+    # Flagship demo passenger: strong reliability + rich ride history,
+    # including a recurring Home ↔ College commute for dashboard suggestions.
+    riya = _ensure("riya@rydex.demo", "Riya Verma", False)
+    riya.reliability_score = 0.97
+    riya.average_rating = 4.8
+    riya.total_ratings = 12
+    riya.total_rides_as_passenger = 12
+    riya.cancelled_rides = 0
+    db.add(riya)
+    db.commit()
+    db.refresh(riya)
 
     dep = (now + timedelta(hours=2)).replace(tzinfo=None)
     toll = get_toll("Koramangala", "Whitefield")
@@ -1894,6 +1971,116 @@ def _seed_scenario(db: Session):
         ride.seats_available = max(0, ride.seats_available - 1)
         db.add(ride)
         db.commit(); db.refresh(meera_booking)
+
+    # ── Riya's ride history: recurring Home ↔ College commute ──────────────
+    HOME = ("Home", 12.9116, 77.6473)
+    COLLEGE = ("College", 12.9352, 77.6245)
+
+    def _history_ride(src, dst, hours_ago):
+        existing_ride = db.exec(
+            select(Ride).where(
+                Ride.driver_profile_id == arjun.id,
+                Ride.from_address == src[0],
+                Ride.to_address == dst[0],
+                Ride.status == "completed",
+            )
+        ).first()
+        if existing_ride:
+            return existing_ride
+        dep = (now - timedelta(hours=hours_ago)).replace(tzinfo=None)
+        r = Ride(
+            driver_profile_id=arjun.id,
+            from_address=src[0], from_lat=src[1], from_lng=src[2],
+            to_address=dst[0], to_lat=dst[1], to_lng=dst[2],
+            departure_time=dep,
+            flex_minutes_before=15, flex_minutes_after=15,
+            total_seats=3, seats_available=3,
+            estimated_distance_km=4.2, estimated_fuel_cost_rs=185,
+            price_per_seat=62, toll_amount=0.0,
+            vehicle_type="cab", status="completed",
+            preferences="Daily commute",
+        )
+        db.add(r)
+        db.commit()
+        db.refresh(r)
+        return r
+
+    def _history_booking(hist_ride, hours_ago, detour_km=0.0):
+        # Two completed bookings per direction (recurring commute) — skip only
+        # when both slots for this ride are already filled.
+        existing_bookings = db.exec(
+            select(Booking).where(
+                Booking.ride_id == hist_ride.id,
+                Booking.passenger_profile_id == riya.id,
+            )
+        ).all()
+        if len(existing_bookings) >= 2:
+            return
+        dep = (now - timedelta(hours=hours_ago)).replace(tzinfo=None)
+        detour_cost = round(detour_km * 10.0, 2) if detour_km > 0.5 else 0.0
+        fare = round(62 + detour_cost, 2)
+        breakdown = f"Fuel share (1×₹62): ₹62"
+        if detour_cost:
+            breakdown += f" | Detour ({detour_km:.1f} km): ₹{detour_cost:.0f}"
+        breakdown += f" | Total: ₹{fare:.0f}"
+        db.add(
+            Booking(
+                ride_id=hist_ride.id,
+                passenger_profile_id=riya.id,
+                seats_requested=1,
+                pickup_address=hist_ride.from_address,
+                pickup_lat=hist_ride.from_lat, pickup_lng=hist_ride.from_lng,
+                drop_address=hist_ride.to_address,
+                drop_lat=hist_ride.to_lat, drop_lng=hist_ride.to_lng,
+                status="completed",
+                fare_amount=fare,
+                fare_breakdown=breakdown,
+                match_score=0.93,
+                pickup_detour_km=detour_km,
+                otp=_gen_otp(),
+                created_at=dep, updated_at=dep,
+            )
+        )
+
+    home_to_college = _history_ride(HOME, COLLEGE, 26)
+    college_to_home = _history_ride(COLLEGE, HOME, 27)
+    _history_booking(home_to_college, 26)          # yesterday morning
+    _history_booking(home_to_college, 7, 1.4)       # today, with a detour merge
+    _history_booking(college_to_home, 27)          # yesterday evening
+    _history_booking(college_to_home, 6)            # today evening
+    db.commit()
+
+    # One live accepted booking for Riya so OTP/vehicle details are visible
+    riya_live = db.exec(
+        select(Booking).where(
+            Booking.ride_id == ride.id,
+            Booking.passenger_profile_id == riya.id,
+            Booking.status.notin_(["cancelled", "rejected"]),
+        )
+    ).first()
+    if not riya_live:
+        db.add(
+            Booking(
+                ride_id=ride.id,
+                passenger_profile_id=riya.id,
+                seats_requested=1,
+                pickup_address="Home", pickup_lat=HOME[1], pickup_lng=HOME[2],
+                drop_address="College", drop_lat=COLLEGE[1], drop_lng=COLLEGE[2],
+                status="accepted",
+                fare_amount=round(62 + toll / ride.total_seats, 2),
+                fare_breakdown=(
+                    f"Fuel share (1×₹62): ₹62 | Toll share: ₹{toll/ride.total_seats:.0f}"
+                    f" | Total: ₹{62 + toll/ride.total_seats:.0f}"
+                ),
+                match_score=0.91,
+                otp=_gen_otp(),
+                created_at=now.replace(tzinfo=None),
+                updated_at=now.replace(tzinfo=None),
+            )
+        )
+        ride.seats_available = max(0, ride.seats_available - 1)
+        db.add(ride)
+        db.commit()
 
     return {
         "scenario": "ready",

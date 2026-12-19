@@ -584,7 +584,7 @@ textarea{resize:vertical;min-height:80px}
         <div class="form-group"><label>Email</label><input id="p-login-email" type="email" placeholder="you@example.com"/></div>
         <div class="form-group"><label>Password</label><input id="p-login-pass" type="password" placeholder="••••••••"/></div>
         <button class="btn btn-primary" onclick="doLogin('passenger')"><span id="p-login-btn-text">Sign In</span></button>
-        <div class="demo-hint">🧪 Demo: <strong>sneha@rydex.demo</strong> · password <strong>demo1234</strong></div>
+        <div class="demo-hint">🧪 Demo passenger: <strong>sneha@rydex.demo</strong> · history-rich: <strong>riya@rydex.demo</strong> · password <strong>demo1234</strong></div>
       </div>
       <div id="passenger-register-form" class="hidden">
         <div class="form-group"><label>Full Name</label><input id="p-reg-name" placeholder="Sneha Patel"/></div>
@@ -718,6 +718,8 @@ const DEMO_LOCS = {
   'Manyata Tech Park': [13.0475, 77.6218],
   'Bangalore City':    [12.9716, 77.5946],
   'Marathahalli':      [12.9591, 77.6974],
+  'Home':              [12.9116, 77.6473],
+  'College':           [12.9352, 77.6245],
 };
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1034,12 +1036,17 @@ async function renderHome() {
         </div>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <div class="section-header" style="margin:0">Your Frequent Routes</div>
+      </div>
+      <div id="home-frequent" class="rides-grid" style="margin-bottom:20px"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
         <div class="section-header" style="margin:0">Available Rides</div>
         <button class="btn-ghost" onclick="showPage('search')">Find a ride →</button>
       </div>
       <div id="home-rides" class="rides-grid"><div style="color:var(--muted);padding:32px;text-align:center;grid-column:1/-1">Loading…</div></div>
     `;
     loadUpcomingRides();
+    loadFrequentRoutes();
   }
 }
 
@@ -1070,6 +1077,37 @@ async function loadUpcomingRides() {
     }
     el.innerHTML = rides.map(rideCardHtml).join('');
   } catch(e) { el.innerHTML = `<div style="color:var(--error);padding:16px">${e.message}</div>`; }
+}
+
+async function loadFrequentRoutes() {
+  const el = document.getElementById('home-frequent');
+  if (!el) return;
+  try {
+    const routes = await api('GET', '/bookings/frequent');
+    if (!routes || !routes.length) {
+      el.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:20px;grid-column:1/-1">Your frequent routes will appear here after your first rides.</div>`;
+      return;
+    }
+    el.innerHTML = routes.map(r => `
+      <div class="card" style="display:flex;align-items:center;gap:12px">
+        <div style="flex:1">
+          <div style="font-weight:700">${r.from} → ${r.to}</div>
+          <div style="font-size:.8rem;color:var(--muted)">🔁 Taken ${r.times} time${r.times>1?'s':''} · suggested from your history</div>
+        </div>
+        <button class="btn btn-sm btn-primary" style="width:auto" onclick="quickBookRoute('${r.from}','${r.to}')">Book again</button>
+      </div>`).join('');
+  } catch(_) {
+    el.innerHTML = '';
+  }
+}
+
+function quickBookRoute(fromName, toName) {
+  const fromCoords = DEMO_LOCS[fromName], toCoords = DEMO_LOCS[toName];
+  if (!fromCoords || !toCoords) return toast('Route locations unavailable', 'error');
+  searchPickupName = fromName; searchPickupCoords = [fromCoords[0], fromCoords[1]];
+  searchDropName = toName;     searchDropCoords = [toCoords[0], toCoords[1]];
+  showPage('search');
+  setTimeout(() => triggerAutoSearch(), 200);
 }
 
 function rideCardHtml(r, score) {
@@ -1676,12 +1714,11 @@ function showBookingConfirmScreen(result) {
     <div style="font-size:1.1rem;font-weight:800;margin-bottom:16px">Your Ride</div>
 
     ${driver ? `
-    <div class="driver-row" style="margin-bottom:12px">
-      <div class="driver-avatar">${driver.name[0]}</div>
+    <div class="driver-row" style="margin-bottom:12px;background:var(--surface);border-radius:12px;padding:12px">
+      <div class="driver-avatar" style="background:var(--navy)">🔒</div>
       <div style="flex:1">
-        <div style="font-weight:700">${driver.name}</div>
-        <div style="font-size:.82rem;color:var(--muted)">⭐ ${driver.average_rating.toFixed(1)} · ${driver.total_rides_as_driver} rides · ${(driver.reliability_score*100).toFixed(0)}% reliable</div>
-        ${driver.vehicle_make ? `<div class="vehicle-badge" style="margin-top:4px">${vIcon} ${driver.vehicle_color} ${driver.vehicle_make} ${driver.vehicle_model} · ${driver.vehicle_plate}</div>` : ''}
+        <div style="font-weight:700">Rider details locked</div>
+        <div style="font-size:.82rem;color:var(--muted)">Rider name, vehicle and OTP are revealed once the rider accepts your request.</div>
       </div>
       <div style="text-align:right">
         <div style="font-size:.78rem;color:var(--muted)">ETA</div>
@@ -1793,10 +1830,10 @@ async function showRideDetail(rideId, matchData, seatsNeeded, pickupName, pickup
       <div style="color:var(--muted);font-size:.88rem;margin-bottom:16px">🕐 ${fmt(r.departure_time)} &nbsp;·&nbsp; <span class="badge badge-${r.status}">${r.status}</span></div>
 
       ${driver ? `<div class="driver-row">
-        <div class="driver-avatar">${driver.name[0]}</div>
+        <div class="driver-avatar" style="background:var(--navy)">🔒</div>
         <div>
-          <div style="font-weight:700">${driver.name}</div>
-          <div style="font-size:.82rem;color:var(--muted)">⭐ ${driver.average_rating.toFixed(1)} · ${driver.total_rides_as_driver} rides · ${(driver.reliability_score*100).toFixed(0)}% reliable</div>
+          <div style="font-weight:700">Rider details locked</div>
+          <div style="font-size:.82rem;color:var(--muted)">Available once the rider accepts your booking request.</div>
         </div>
       </div>` : ''}
 
@@ -2106,7 +2143,6 @@ function stopDriverPolling() {
 function startPassengerPolling() {
   stopPassengerPolling();
   passengerPollTimer = setInterval(async () => {
-    if (currentPage !== 'myrides' || myridesTab !== 'bookings') return;
     try {
       const data = await api('GET', '/bookings/my');
       let hasChange = false;
@@ -2115,12 +2151,18 @@ function startPassengerPolling() {
         const prev = seenPassengerBookingStatuses[b.id];
         if (prev && prev !== b.status) {
           hasChange = true;
-          if (b.status === 'accepted') toast('✅ Driver accepted your booking!', 'success');
+          if (b.status === 'accepted') {
+            toast('✅ Rider accepted your booking!', 'success');
+            // Reveal rider details + OTP automatically on acceptance
+            showOtp(b.id);
+          }
           else if (b.status === 'rejected') toast('❌ Booking declined.', 'error');
         }
         seenPassengerBookingStatuses[b.id] = b.status;
       });
-      if (hasChange) loadMyridesContent();
+      if (hasChange) {
+        if (currentPage === 'myrides' && myridesTab === 'bookings') loadMyridesContent();
+      }
     } catch(_) {}
   }, 3000);
 }
@@ -2283,6 +2325,7 @@ function bookingCardHtml(b, ride, driverProfile) {
       <span style="font-weight:800;color:var(--blue);font-size:1.1rem">₹${b.fare_amount.toFixed(0)}</span>
     </div>
     ${vehicleHtml}
+    ${['pending','merge_request'].includes(b.status) ? `<div style="font-size:.8rem;color:var(--muted);background:var(--surface);border-radius:8px;padding:8px 10px;margin-bottom:10px">🔒 Rider details &amp; OTP appear here once the rider accepts.</div>` : ''}
     ${otpHtml}
     ${fareLines ? `<div style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">Fare Breakdown</div>${fareLines}` : ''}
     ${paymentHtml}
