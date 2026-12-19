@@ -313,7 +313,14 @@ textarea{resize:vertical;min-height:80px}
 .mobile-nav-btn{flex:1;border:none;background:transparent;padding:9px 4px 7px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);font-size:.6rem;font-weight:600;transition:.15s}
 .mobile-nav-btn.active{color:var(--blue)}
 .mobile-nav-btn svg{width:20px;height:20px}
+
+/* ── MAP (Leaflet) ─────────────────────────────────────── */
+#ride-map{height:220px;border-radius:12px;margin-bottom:16px;overflow:hidden;z-index:1}
+.map-thumb{height:110px;border-radius:10px;overflow:hidden;margin-top:10px;z-index:1;position:relative}
+.leaflet-container{font:inherit!important}
 </style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
 
@@ -698,6 +705,7 @@ function rideCardHtml(r, score) {
       ${r.preferences ? `<span>💬 ${r.preferences.substring(0,20)}</span>` : ''}
     </div>
     ${scoreHtml}
+    ${r.from_lat && r.from_lng ? `<div class="map-thumb" id="map-thumb-${r.id}"></div>` : ''}
   </div>`;
 }
 
@@ -765,6 +773,14 @@ async function doSearch() {
       div.querySelector('.ride-card').onclick = () => showRideDetail(r.ride.id, r, seats, fromName, fromCoords, toName, toCoords);
       grid.appendChild(div);
     });
+    // Init map thumbnails after all cards are in the DOM
+    requestAnimationFrame(() => {
+      results.forEach(r => {
+        if (r.ride.from_lat && r.ride.from_lng) {
+          initMapThumb(`map-thumb-${r.ride.id}`, r.ride.from_lat, r.ride.from_lng, r.ride.from_address);
+        }
+      });
+    });
   } catch(e) { el.innerHTML = `<div style="color:var(--error);padding:16px">${e.message}</div>`; }
 }
 
@@ -807,6 +823,8 @@ async function showRideDetail(rideId, matchData, seatsNeeded, pickupName, pickup
 
       ${match.score_breakdown ? `<div style="font-size:.78rem;color:var(--muted);background:var(--surface);padding:10px;border-radius:8px;margin-bottom:12px">${match.score_breakdown}</div>` : ''}
 
+      <div id="ride-map"></div>
+
       <div class="ride-meta" style="margin-bottom:16px">
         <span>💺 ${r.seats_available}/${r.total_seats} seats</span>
         <span>⏱ ±${r.flex_minutes_before}min flex</span>
@@ -828,6 +846,8 @@ async function showRideDetail(rideId, matchData, seatsNeeded, pickupName, pickup
         </div>
       ` : (isMyRide ? '<div style="color:var(--muted);text-align:center;padding:8px">This is your ride</div>' : '')}
     `);
+    // Initialise the route map after the DOM is in place
+    initRideMap(pCoords, dCoords, r);
   } catch(e) { toast(e.message, 'error'); }
 }
 
@@ -845,6 +865,78 @@ async function doBook(rideId, pName, pLat, pLng, dName, dLat, dLng, seats, match
     toast(isMerge ? '🤝 Merge request sent!' : '✅ Booking requested!', 'success');
     setTimeout(() => { showPage('myrides'); }, 800);
   } catch(e) { toast(e.message, 'error'); }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Map helpers (Leaflet + OpenStreetMap + OSRM)
+// ═══════════════════════════════════════════════════════════════════
+function makeTileLayer() {
+  return L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  });
+}
+
+// Full modal map with pickup pin, drop pin, and OSRM route
+async function initRideMap(pickupCoords, dropCoords, ride) {
+  const el = document.getElementById('ride-map');
+  if (!el || typeof L === 'undefined') return;
+
+  const pLat = pickupCoords[0], pLng = pickupCoords[1];
+  const dLat = dropCoords[0],   dLng = dropCoords[1];
+
+  const midLat = (pLat + dLat) / 2;
+  const midLng = (pLng + dLng) / 2;
+
+  const map = L.map(el, { zoomControl: true }).setView([midLat, midLng], 12);
+  makeTileLayer().addTo(map);
+
+  // Custom icons
+  const pickupIcon = L.divIcon({
+    html: '<div style="background:#1A73E8;width:14px;height:14px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)"></div>',
+    iconSize: [14, 14], iconAnchor: [7, 7], className: ''
+  });
+  const dropIcon = L.divIcon({
+    html: '<div style="background:#E74C3C;width:14px;height:14px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)"></div>',
+    iconSize: [14, 14], iconAnchor: [7, 7], className: ''
+  });
+
+  const pMarker = L.marker([pLat, pLng], { icon: pickupIcon })
+    .addTo(map).bindPopup(`<b>📍 Pickup</b><br>${ride.from_address}`);
+  const dMarker = L.marker([dLat, dLng], { icon: dropIcon })
+    .addTo(map).bindPopup(`<b>🏁 Drop</b><br>${ride.to_address}`);
+
+  // Fit both markers in view
+  map.fitBounds([[pLat, pLng], [dLat, dLng]], { padding: [32, 32] });
+
+  // Draw OSRM route line
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${pLng},${pLat};${dLng},${dLat}?overview=full&geometries=geojson`;
+    const res = await fetch(url);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.routes && data.routes[0]) {
+        const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+        L.polyline(coords, { color: '#1A73E8', weight: 4, opacity: 0.75 }).addTo(map);
+        map.fitBounds(L.polyline(coords).getBounds(), { padding: [32, 32] });
+      }
+    }
+  } catch (_) { /* OSRM unavailable — markers-only fallback is already shown */ }
+}
+
+// Small thumbnail map showing only the pickup pin
+function initMapThumb(elId, lat, lng, label) {
+  const el = document.getElementById(elId);
+  if (!el || typeof L === 'undefined') return;
+  const map = L.map(el, { zoomControl: false, dragging: false, scrollWheelZoom: false,
+                           doubleClickZoom: false, touchZoom: false })
+               .setView([lat, lng], 13);
+  makeTileLayer().addTo(map);
+  const icon = L.divIcon({
+    html: '<div style="background:#1A73E8;width:10px;height:10px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>',
+    iconSize: [10, 10], iconAnchor: [5, 5], className: ''
+  });
+  L.marker([lat, lng], { icon }).addTo(map).bindPopup(label);
 }
 
 // ═══════════════════════════════════════════════════════════════════
