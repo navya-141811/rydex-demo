@@ -604,6 +604,14 @@ def on_startup():
     SQLModel.metadata.create_all(engine)
     # Add new columns to existing tables if they don't exist (SQLite migration)
     _migrate_db()
+    # Re-deploys can start from an empty filesystem DB; make the demo
+    # self-healing so rider/passenger demo accounts always exist.
+    try:
+        with Session(engine) as db:
+            if db.exec(select(User)).first() is None:
+                _seed_scenario(db)
+    except Exception:
+        pass
 
 
 def _migrate_db():
@@ -1755,7 +1763,11 @@ def seed_demo(db: Session = Depends(get_db)):
 
 
 @app.post("/seed/scenario")
-def seed_scenario(db: Session = Depends(get_db)):
+def seed_scenario_endpoint(db: Session = Depends(get_db)):
+    return _seed_scenario(db)
+
+
+def _seed_scenario(db: Session):
     """
     Seeds the specific demo scenario:
       - Driver  : Arjun (arjun@rydex.demo / demo1234) — Cab, Maruti Swift Dzire, White, KA01AB1234
