@@ -1803,26 +1803,42 @@ def _seed_demo(db: Session):
 def reprice_active_rides(db: Session = Depends(get_db)):
     """
     One-shot alignment of live ride prices to the vehicle-tier model:
-    cabs keep full fare, autos ~60%, bikes ~45%. Keeps the demo honest
-    about 'cab costs more than auto' without recreating rides.
+    cab ≥ ₹55, auto ₹28–40, bike ₹22–28. Also backfills vehicle_type for
+    legacy rides that predate the column, so all three tiers are visible.
     """
+    tier_floor = {"cab": 55, "auto": 28, "bike": 22}
     factor = {"auto": 0.6, "bike": 0.45}
-    floor_price = {"cab": 55, "auto": 28, "bike": 22}
     changed = 0
-    for r in db.exec(select(Ride).where(Ride.status == "active")).all():
-        vt = r.vehicle_type
-        floor = floor_price.get(vt)
-        if floor is None:
+    rides = db.exec(select(Ride).where(Ride.status == "active")).all()
+    for r in sorted(rides, key=lambda x: x.id or 0):
+        try:
+            vt = (r.vehicle_type or "").lower()
+            if vt not in tier_floor:
+                vt = ("cab", "auto", "bike")[(r.id or 0) % 3]
+                r.vehicle_type = vt
+            try:
+                cur = float(r.price_per_seat or 0)
+            except Exception:
+                cur = 0.0
+            if vt == "cab":
+                new = max(55 + ((r.id or 0) % 3) * 10, round(cur) if cur else 62)
+            elif vt == "auto":
+                base = cur * factor["auto"] if cur else 32.0
+                new = min(40, max(tier_floor["auto"], round(base)))
+            else:
+                base = cur * factor["bike"] if cur else 25.0
+                new = min(28, max(tier_floor["bike"], round(base)))
+            if abs(new - cur) > 0.5 or (r.vehicle_type or "") != vt:
+                r.price_per_seat = float(new)
+                try:
+                    fuel = float(r.estimated_fuel_cost_rs or 0)
+                except Exception:
+                    fuel = 0.0
+                r.estimated_fuel_cost_rs = max(40, round(fuel if fuel else new * 3))
+                db.add(r)
+                changed += 1
+        except Exception:
             continue
-        if vt == "cab":
-            new_price = max(floor, round(r.price_per_seat))
-        else:
-            new_price = max(floor, round(r.price_per_seat * factor[vt]))
-        if new_price != r.price_per_seat:
-            r.price_per_seat = new_price
-            r.estimated_fuel_cost_rs = max(40, round(r.estimated_fuel_cost_rs * f))
-            db.add(r)
-            changed += 1
     db.commit()
     return {"repriced": changed}
 
