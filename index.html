@@ -11,10 +11,10 @@
   --success:#27AE60;--warning:#F39C12;--error:#E74C3C;
   --text:#1A2332;--muted:#6B7A8D;--border:#DDE3EE;
   --radius:12px;--shadow:0 2px 16px rgba(0,0,0,.07);
-  --sidebar-w:240px;
+  --sidebar-w:200px;
 }
 *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',system-ui,-apple-system,sans-serif}
-body{background:var(--surface);color:var(--text);min-height:100vh;font-size:15px}
+body{background:var(--surface);color:var(--text);min-height:100vh;font-size:15px;overflow-x:hidden}
 .hidden{display:none!important}
 
 /* ── AUTH ─────────────────────────────────────────────── */
@@ -45,7 +45,7 @@ body{background:var(--surface);color:var(--text);min-height:100vh;font-size:15px
 .demo-hint{margin-top:16px;padding:12px 16px;background:#EBF4FF;border-radius:10px;font-size:.85rem;color:var(--blue);text-align:center;border:1px solid #BFDBFE}
 
 /* ── APP SHELL ────────────────────────────────────────── */
-#app-shell{display:grid;grid-template-columns:var(--sidebar-w) 1fr;min-height:100vh}
+#app-shell{display:grid;grid-template-columns:var(--sidebar-w) 1fr;min-height:100vh;max-width:100vw;overflow-x:hidden}
 
 /* Sidebar */
 .sidebar{
@@ -55,7 +55,7 @@ body{background:var(--surface);color:var(--text);min-height:100vh;font-size:15px
   overflow:hidden;
 }
 .sidebar-logo{
-  padding:28px 24px 20px;
+  padding:20px 18px 16px;
   display:flex;align-items:center;gap:10px;
   border-bottom:1px solid rgba(255,255,255,.08);
 }
@@ -109,7 +109,7 @@ body{background:var(--surface);color:var(--text);min-height:100vh;font-size:15px
 .page-header h2{font-size:1.3rem;font-weight:700;color:var(--text)}
 .page-header .header-sub{font-size:.88rem;color:var(--muted);margin-top:2px}
 
-.page{padding:28px 32px;animation:fadeIn .2s;max-width:1100px}
+.page{padding:20px 24px;animation:fadeIn .2s;max-width:100%;overflow-x:hidden}
 #page-search.map-mode{
   padding:0!important;max-width:none!important;width:100%;
   height:100vh;overflow:hidden;animation:none;
@@ -287,7 +287,13 @@ textarea{resize:vertical;min-height:80px}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:#c0ccd8;border-radius:3px}
 
-/* ── RESPONSIVE (narrow / tablet) ────────────────────── */
+/* ── RESPONSIVE (laptop + tablet + mobile) ───────────── */
+@media(max-width:1100px){
+  .action-grid{grid-template-columns:repeat(2,1fr)}
+  .two-col{grid-template-columns:1fr}
+  .rides-grid{grid-template-columns:1fr}
+  .page{padding:16px 18px}
+}
 @media(max-width:900px){
   #auth-screen{grid-template-columns:1fr}
   .auth-left{display:none}
@@ -295,12 +301,14 @@ textarea{resize:vertical;min-height:80px}
   .sidebar{display:none}
   .mobile-topbar{display:flex!important}
   .mobile-bottomnav{display:flex!important}
-  .page{padding:16px}
+  .page{padding:12px}
   .action-grid{grid-template-columns:1fr 1fr}
   .two-col{grid-template-columns:1fr}
   .rides-grid{grid-template-columns:1fr}
   .home-hero{flex-direction:column;text-align:center}
   .home-hero-right{text-align:center}
+  .stats-row{flex-wrap:wrap}
+  .stat-item{min-width:80px}
 }
 
 /* Mobile top/bottom bars — hidden on desktop */
@@ -499,6 +507,37 @@ textarea{resize:vertical;min-height:80px}
   animation:livePulse 1.2s ease infinite;
 }
 @keyframes livePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.7)}}
+/* Vehicle option rows (Uber-style) */
+.vehicle-option-row{
+  display:flex;align-items:center;gap:14px;
+  padding:14px 16px;cursor:pointer;
+  border-bottom:1px solid var(--border);
+  transition:background .12s;
+}
+.vehicle-option-row:last-child{border-bottom:none}
+.vehicle-option-row:hover{background:#f5f8ff}
+.vehicle-option-row.selected{background:#EBF4FF;border-left:3px solid var(--blue)}
+.vehicle-option-icon{font-size:1.6rem;width:36px;text-align:center;flex-shrink:0}
+.vehicle-option-info{flex:1}
+.vehicle-option-name{font-weight:700;font-size:.95rem;color:var(--text)}
+.vehicle-option-desc{font-size:.75rem;color:var(--muted);margin-top:2px}
+.vehicle-option-fare{text-align:right;flex-shrink:0}
+.vehicle-option-price{font-size:1.1rem;font-weight:800;color:var(--text)}
+
+/* Connecting banner — persistent, not auto-dismiss */
+.connecting-banner-persistent{
+  position:absolute;bottom:0;left:0;right:0;
+  background:var(--navy);color:#fff;
+  padding:20px 24px;z-index:15;
+  display:flex;align-items:center;gap:14px;
+  border-radius:20px 20px 0 0;
+  box-shadow:0 -4px 24px rgba(0,0,0,.2);
+  animation:slideUp .3s ease;
+}
+.connecting-pulse{
+  width:12px;height:12px;border-radius:50%;background:#27AE60;flex-shrink:0;
+  animation:livePulse 1s ease infinite;
+}
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -533,7 +572,7 @@ textarea{resize:vertical;min-height:80px}
         <div class="form-group"><label>Email</label><input id="login-email" type="email" placeholder="you@example.com"/></div>
         <div class="form-group"><label>Password</label><input id="login-pass" type="password" placeholder="••••••••"/></div>
         <button class="btn btn-primary" onclick="doLogin()"><span id="login-btn-text">Sign In</span></button>
-        <div class="demo-hint">🧪 Demo account: <strong>arjun@rydex.demo</strong> / <strong>demo1234</strong><br><span style="font-size:.8rem;opacity:.8">(click "Load Demo Rides" on the home page first)</span></div>
+        <div class="demo-hint">🧪 Demo accounts: <strong>arjun@rydex.demo</strong> (driver) · <strong>sneha@rydex.demo</strong> (passenger)<br><strong>Password:</strong> demo1234</div>
       </div>
       <!-- Register -->
       <div id="register-form" class="hidden">
@@ -623,12 +662,6 @@ textarea{resize:vertical;min-height:80px}
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>Profile
     </button>
   </nav>
-</div>
-      <div class="form-group"><label>Email</label><input id="reg-email" type="email" placeholder="you@example.com"/></div>
-      <div class="form-group"><label>Password</label><input id="reg-pass" type="password" placeholder="min 6 chars"/></div>
-      <button class="btn btn-primary" onclick="doRegister()"><span id="reg-btn-text">Create Account</span></button>
-    </div>
-  </div>
 </div>
 
 <!-- Modal container -->
@@ -768,6 +801,7 @@ async function enterApp() {
   }
   showPage('home');
   startPassengerPolling();
+  if (myProfile.is_driver) startDriverPolling();
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -788,10 +822,9 @@ function showPage(name) {
   if (document.getElementById('mobile-title')) document.getElementById('mobile-title').textContent = t;
 
   // Manage polling
-  if (name === 'myrides' && myProfile?.is_driver) {
-    startDriverPolling();
-  } else {
+  if (name !== 'myrides') {
     stopDriverPolling();
+    if (myProfile?.is_driver) startDriverPolling();
   }
 
   renderPage(name);
@@ -860,14 +893,7 @@ async function renderHome() {
   loadUpcomingRides();
 }
 function renderSeedBanner() {
-  document.getElementById('seed-banner').innerHTML = `
-    <div class="card" style="border:1.5px dashed var(--warning);background:#FFFBEB;margin-bottom:12px">
-      <div style="display:flex;align-items:center;gap:10px">
-        <span style="font-size:1.2rem">🧪</span>
-        <div style="flex:1;font-size:.88rem;color:var(--text)">Load 8 demo rides to explore the app</div>
-        <button class="btn btn-sm" style="background:var(--warning);color:#fff;width:auto" onclick="seedDemo()">Load Demo</button>
-      </div>
-    </div>`;
+  document.getElementById('seed-banner').innerHTML = '';
 }
 
 async function seedDemo() {
@@ -987,10 +1013,10 @@ function renderSearch() {
   // Init the map
   initSearchMap();
 
-  // If both are already set, draw route
+  // If both are already set, draw route and show vehicle options
   if (searchPickupCoords && searchDropCoords) {
     drawSearchRoute();
-    if (searchVehicleType) triggerAutoSearch();
+    showVehicleOptions();
   }
 }
 
@@ -1157,8 +1183,6 @@ function selectSuggestion(field, name) {
   if (searchPickupCoords && searchDropCoords) {
     drawSearchRoute();
     renderSearchPanel();
-    // Auto-search only if vehicle type also set, otherwise just show vehicle selector
-    if (searchVehicleType) triggerAutoSearch();
   } else {
     renderSearchPanel();
   }
@@ -1199,7 +1223,6 @@ function renderSearchPanel() {
   // Clear/X buttons
   const pickupRow = document.getElementById('pickup-row');
   const dropRow = document.getElementById('drop-row');
-  // Remove old X spans
   pickupRow.querySelectorAll('.clear-x').forEach(e => e.remove());
   dropRow.querySelectorAll('.clear-x').forEach(e => e.remove());
   if (hasPickup) {
@@ -1219,36 +1242,117 @@ function renderSearchPanel() {
     dropRow.appendChild(x);
   }
 
-  // Vehicle selector
+  // Remove old vehicle options panel
   const panel = document.getElementById('search-panel');
-  const existing = panel.querySelector('.vehicle-card');
-  if (existing) existing.remove();
+  panel.querySelectorAll('.vehicle-options-card').forEach(e => e.remove());
+
+  // When both fields are set, show Uber-style vehicle option cards with fares
   if (bothSet) {
-    const vcard = document.createElement('div');
-    vcard.className = 'search-input-card vehicle-card';
-    vcard.style.cssText = 'margin-top:8px;padding:14px 16px';
-    vcard.innerHTML = `
-      <div style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Vehicle Type</div>
-      <div class="vehicle-selector">
-        <button class="vehicle-btn ${searchVehicleType==='auto'?'selected':''}" onclick="selectVehicle('auto')">
-          <span class="vehicle-icon">🛺</span>Auto
-        </button>
-        <button class="vehicle-btn ${searchVehicleType==='cab'?'selected':''}" onclick="selectVehicle('cab')">
-          <span class="vehicle-icon">🚗</span>Cab
-        </button>
-        <button class="vehicle-btn ${searchVehicleType==='bike'?'selected':''}" onclick="selectVehicle('bike')">
-          <span class="vehicle-icon">🏍️</span>Bike
-        </button>
-      </div>
-    `;
-    panel.appendChild(vcard);
+    showVehicleOptions();
   }
+}
+
+// Uber-style vehicle option cards shown after pickup + drop selected
+async function showVehicleOptions() {
+  const panel = document.getElementById('search-panel');
+  // Remove existing
+  panel.querySelectorAll('.vehicle-options-card').forEach(e => e.remove());
+  document.getElementById('booking-confirm-screen')?.remove();
+
+  // Show loading card
+  const loadCard = document.createElement('div');
+  loadCard.className = 'search-input-card vehicle-options-card';
+  loadCard.style.cssText = 'margin-top:8px;padding:16px;text-align:center;color:var(--muted);font-size:.88rem';
+  loadCard.innerHTML = `<div class="spinner" style="border-top-color:var(--blue);border-color:var(--border);margin:0 auto 8px"></div>Getting ride options…`;
+  panel.appendChild(loadCard);
+
+  // Fetch fares for all 3 vehicle types simultaneously
+  const now = new Date(); now.setHours(now.getHours() + 1);
+  const baseReq = {
+    from_address: searchPickupName, from_lat: searchPickupCoords[0], from_lng: searchPickupCoords[1],
+    to_address: searchDropName,     to_lat:   searchDropCoords[0],   to_lng:   searchDropCoords[1],
+    departure_time: now.toISOString(),
+    flex_minutes_before: 300, flex_minutes_after: 300, seats_needed: 1,
+  };
+
+  const [autoRes, cabRes, bikeRes] = await Promise.all([
+    api('POST', '/rides/search', { ...baseReq, vehicle_type: 'auto' }).catch(() => []),
+    api('POST', '/rides/search', { ...baseReq, vehicle_type: 'cab'  }).catch(() => []),
+    api('POST', '/rides/search', { ...baseReq, vehicle_type: 'bike' }).catch(() => []),
+  ]);
+
+  // Calculate fare estimates (even if no ride exists yet, show estimated fare)
+  const distKm = haversineKm(searchPickupCoords[0], searchPickupCoords[1], searchDropCoords[0], searchDropCoords[1]);
+
+  function estimateFare(type, results) {
+    if (results.length) {
+      const r = results[0].ride;
+      return {
+        available: true,
+        fare: Math.round(r.price_per_seat + (r.toll_amount || 0) / r.total_seats),
+        eta: Math.round(results[0].pickup_distance_km * 3 + 4),
+        ride: results[0],
+      };
+    }
+    // Estimated fare even when no driver available
+    const baseFare = { auto: 12, cab: 18, bike: 8 }[type] || 15;
+    return { available: false, fare: Math.round(distKm * baseFare + 20), eta: 5, ride: null };
+  }
+
+  const opts = {
+    auto: { icon: '🛺', label: 'Auto',    desc: 'Affordable · 3-wheeler', ...estimateFare('auto', autoRes) },
+    cab:  { icon: '🚗', label: 'Cab',     desc: 'Comfortable · AC',       ...estimateFare('cab',  cabRes)  },
+    bike: { icon: '🏍️', label: 'Bike',   desc: 'Fast · 1 seat',          ...estimateFare('bike', bikeRes) },
+  };
+
+  loadCard.remove();
+
+  const card = document.createElement('div');
+  card.className = 'search-input-card vehicle-options-card';
+  card.style.cssText = 'margin-top:8px;overflow:hidden';
+  card.innerHTML = `
+    <div style="padding:12px 14px 6px;font-size:.72rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px">Choose a ride</div>
+    ${Object.entries(opts).map(([type, o]) => `
+      <div class="vehicle-option-row ${searchVehicleType===type?'selected':''}" onclick="selectVehicle('${type}')" id="vopt-${type}">
+        <div class="vehicle-option-icon">${o.icon}</div>
+        <div class="vehicle-option-info">
+          <div class="vehicle-option-name">${o.label}</div>
+          <div class="vehicle-option-desc">${o.desc}${o.available ? ` · ${o.eta} min away` : ' · No drivers nearby'}</div>
+        </div>
+        <div class="vehicle-option-fare">
+          <div class="vehicle-option-price">₹${o.fare}</div>
+          ${!o.available ? `<div style="font-size:.65rem;color:var(--muted)">estimate</div>` : ''}
+        </div>
+      </div>
+    `).join('')}
+  `;
+  panel.appendChild(card);
+
+  // Store results for use when vehicle is selected
+  window._searchResults = { auto: autoRes, cab: cabRes, bike: bikeRes };
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371, dLat = (lat2-lat1)*Math.PI/180, dLng = (lng2-lng1)*Math.PI/180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
 }
 
 function selectVehicle(type) {
   searchVehicleType = type;
-  renderSearchPanel();
-  triggerAutoSearch();
+  // Highlight selected row
+  ['auto','cab','bike'].forEach(t => {
+    document.getElementById(`vopt-${t}`)?.classList.toggle('selected', t === type);
+  });
+  // Get the pre-fetched results
+  const results = window._searchResults?.[type] || [];
+  if (results.length) {
+    showBookingConfirmScreen(results[0]);
+  } else {
+    // No driver available — show connecting banner
+    document.getElementById('booking-confirm-screen')?.remove();
+    showConnectingBanner();
+  }
 }
 
 function startPinDrop(field) {
@@ -1373,15 +1477,24 @@ function showSearchLoading(visible) {
   document.getElementById('page-search').appendChild(div);
 }
 
-function showConnectingBanner(msg) {
+function showConnectingBanner() {
   const existing = document.getElementById('connecting-banner');
   if (existing) existing.remove();
   const div = document.createElement('div');
   div.id = 'connecting-banner';
-  div.className = 'connecting-banner';
-  div.innerHTML = `⏳ ${msg}`;
+  div.className = 'connecting-banner-persistent';
+  div.innerHTML = `
+    <div class="connecting-pulse"></div>
+    <div style="flex:1">
+      <div style="font-weight:700;font-size:.95rem">Looking for a driver…</div>
+      <div style="font-size:.8rem;opacity:.75;margin-top:2px">We'll notify you as soon as one is available</div>
+    </div>
+    <button onclick="document.getElementById('connecting-banner').remove();searchVehicleType=null"
+      style="border:none;background:rgba(255,255,255,.15);color:#fff;padding:8px 14px;border-radius:8px;cursor:pointer;font-size:.82rem">
+      Cancel
+    </button>
+  `;
   document.getElementById('page-search').appendChild(div);
-  setTimeout(() => { const b = document.getElementById('connecting-banner'); if (b) b.remove(); }, 8000);
 }
 
 function showBookingConfirmScreen(result) {
@@ -1884,15 +1997,14 @@ async function payNow(bookingId, method, amount) {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-//  Polling — Driver (3s) + Passenger (3s)
+//  Polling — Driver (3s global) + Passenger (3s)
 // ═══════════════════════════════════════════════════════════════════
 function startDriverPolling() {
   stopDriverPolling();
+  if (!myProfile?.is_driver) return;
   driverPollTimer = setInterval(async () => {
-    if (currentPage !== 'myrides' || myridesTab !== 'driver') return;
     try {
       const pending = await api('GET', '/bookings/driver/pending');
-      // Check for new booking IDs
       let hasNew = false;
       pending.forEach(item => {
         if (!seenBookingIds.has(item.booking.id)) {
@@ -1902,7 +2014,15 @@ function startDriverPolling() {
       });
       if (hasNew) {
         toast('🔔 New ride request!', 'success');
-        loadMyridesContent();
+        // Refresh content if already on driver tab
+        if (currentPage === 'myrides' && myridesTab === 'driver') {
+          loadMyridesContent();
+        } else {
+          // Switch to driver tab so they see it
+          showPage('myrides');
+          myridesTab = 'driver';
+          setTimeout(loadMyridesContent, 100);
+        }
       }
     } catch(_) {}
   }, 3000);
@@ -2016,6 +2136,7 @@ async function submitOnboarding() {
     toast('✅ Vehicle details saved!', 'success');
     showPage('home');
     startPassengerPolling();
+    startDriverPolling();
   } catch(e) { toast(e.message, 'error'); }
 }
 
