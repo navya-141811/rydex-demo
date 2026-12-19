@@ -850,11 +850,14 @@ def get_upcoming_rides(limit: int = 10, db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     week = now + timedelta(days=7)
     rides = db.exec(
-        select(Ride).where(
+        select(Ride)
+        .where(
             Ride.status == "active",
             Ride.departure_time >= now,
             Ride.departure_time <= week,
-        ).limit(limit)
+        )
+        .order_by(Ride.departure_time.asc())
+        .limit(limit)
     ).all()
     return [_ride_dict(r) for r in rides]
 
