@@ -2373,7 +2373,9 @@ async function respondBooking(id, action) {
   try {
     await api('POST', `/bookings/${id}/respond`, { action, driver_note: null });
     toast(action === 'accepted' ? '✅ Accepted!' : '❌ Rejected', 'success');
-    loadMyridesContent();
+    if (currentPage === 'requests') loadRequestsContent();
+    else if (currentPage === 'home') loadHomeRequests();
+    else loadMyridesContent();
   } catch(e) { toast(e.message, 'error'); }
 }
 
@@ -2383,7 +2385,9 @@ async function completeBooking(id) {
     await api('POST', `/bookings/${id}/complete`);
     toast('✅ Ride completed!', 'success');
     myProfile = await api('GET', '/profile/me');
-    loadMyridesContent();
+    if (currentPage === 'requests') loadRequestsContent();
+    else if (currentPage === 'home') loadHomeRequests();
+    else loadMyridesContent();
   } catch(e) { toast(e.message, 'error'); }
 }
 
