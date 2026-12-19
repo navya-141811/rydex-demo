@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Rydex — Ride Sharing</title>
+<style>
+:root {
+  --navy:#0A1628;--blue:#1A73E8;--blue-light:#4A9EFF;
+  --surface:#F0F4FA;--white:#FFFFFF;
+  --success:#27AE60;--warning:#F39C12;--error:#E74C3C;
+  --text:#1A2332;--muted:#6B7A8D;--border:#DDE3EE;
+  --radius:12px;--shadow:0 2px 16px rgba(0,0,0,.07);
+  --sidebar-w:240px;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',system-ui,-apple-system,sans-serif}
+body{background:var(--surface);color:var(--text);min-height:100vh;font-size:15px}
+.hidden{display:none!important}
+
+/* ── AUTH ─────────────────────────────────────────────── */
+#auth-screen{
+  min-height:100vh;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  background:var(--white);
+}
+.auth-left{
+  background:var(--navy);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:60px 48px;color:#fff;gap:24px;
+}
+.auth-left-logo{font-size:4rem;line-height:1}
+.auth-left h1{font-size:2.4rem;font-weight:900;letter-spacing:-1px}
+.auth-left p{color:#8fa5c4;font-size:1.05rem;line-height:1.6;text-align:center;max-width:300px}
+.auth-features{display:flex;flex-direction:column;gap:12px;margin-top:12px;width:100%;max-width:300px}
+.auth-feature{display:flex;align-items:center;gap:12px;padding:14px 16px;background:rgba(255,255,255,.07);border-radius:10px;font-size:.9rem;color:#c8d8ea}
+.auth-feature span:first-child{font-size:1.2rem;width:28px;text-align:center;flex-shrink:0}
+.auth-right{display:flex;align-items:center;justify-content:center;padding:60px 48px}
+.auth-card{width:100%;max-width:420px}
+.auth-card h2{font-size:2rem;font-weight:800;margin-bottom:6px;color:var(--navy)}
+.auth-card .subtitle{color:var(--muted);margin-bottom:28px;font-size:1rem}
+.auth-tabs{display:flex;border-radius:10px;overflow:hidden;border:1.5px solid var(--border);margin-bottom:24px}
+.auth-tab{flex:1;padding:11px;border:none;background:transparent;cursor:pointer;font-size:.95rem;font-weight:600;color:var(--muted);transition:.15s}
+.auth-tab.active{background:var(--blue);color:#fff}
+.demo-hint{margin-top:16px;padding:12px 16px;background:#EBF4FF;border-radius:10px;font-size:.85rem;color:var(--blue);text-align:center;border:1px solid #BFDBFE}
+
+/* ── APP SHELL ────────────────────────────────────────── */
+#app-shell{display:grid;grid-template-columns:var(--sidebar-w) 1fr;min-height:100vh}
+
+/* Sidebar */
+.sidebar{
+  background:var(--navy);
+  display:flex;flex-direction:column;
+  position:sticky;top:0;height:100vh;
+  overflow:hidden;
+}
+.sidebar-logo{
+  padding:28px 24px 20px;
+  display:flex;align-items:center;gap:10px;
+  border-bottom:1px solid rgba(255,255,255,.08);
+}
+.sidebar-logo span{font-size:1.5rem}
+.sidebar-logo h1{color:#fff;font-size:1.25rem;font-weight:800;letter-spacing:-.5px}
+.sidebar-user{
+  padding:16px 20px;
+  display:flex;align-items:center;gap:12px;
+  border-bottom:1px solid rgba(255,255,255,.08);
+}
+.sidebar-avatar{
+  width:38px;height:38px;border-radius:50%;
+  background:var(--blue);
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;color:#fff;font-size:1rem;flex-shrink:0;cursor:pointer;
+}
+.sidebar-user-info{flex:1;min-width:0}
+.sidebar-user-name{color:#fff;font-weight:600;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sidebar-user-role{color:#8fa5c4;font-size:.75rem;margin-top:1px}
+.sidebar-nav{flex:1;padding:12px 0;overflow-y:auto}
+.nav-btn{
+  width:100%;border:none;background:transparent;
+  padding:12px 20px;cursor:pointer;
+  display:flex;align-items:center;gap:14px;
+  color:#8fa5c4;font-size:.9rem;font-weight:500;
+  transition:.15s;border-left:3px solid transparent;text-align:left;
+}
+.nav-btn:hover{background:rgba(255,255,255,.06);color:#c8d8ea}
+.nav-btn.active{background:rgba(26,115,232,.18);color:#fff;border-left-color:var(--blue);font-weight:600}
+.nav-btn svg{width:18px;height:18px;flex-shrink:0}
+.nav-btn .nav-label{flex:1}
+.sidebar-bottom{padding:16px 20px;border-top:1px solid rgba(255,255,255,.08)}
+.sidebar-bottom button{
+  width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+  color:#8fa5c4;padding:9px;border-radius:8px;cursor:pointer;font-size:.82rem;font-weight:600;transition:.15s;
+}
+.sidebar-bottom button:hover{background:rgba(231,76,60,.2);color:#ff8a80;border-color:rgba(231,76,60,.3)}
+
+/* Main content area */
+.main-content{
+  display:flex;flex-direction:column;
+  min-height:100vh;overflow-y:auto;
+}
+.page-header{
+  background:var(--white);
+  border-bottom:1px solid var(--border);
+  padding:20px 32px;
+  display:flex;align-items:center;gap:16px;
+  position:sticky;top:0;z-index:50;
+}
+.page-header h2{font-size:1.3rem;font-weight:700;color:var(--text)}
+.page-header .header-sub{font-size:.88rem;color:var(--muted);margin-top:2px}
+
+.page{padding:28px 32px;animation:fadeIn .2s;max-width:1100px}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── FORMS ────────────────────────────────────────────── */
+.form-group{margin-bottom:16px}
+label{display:block;font-size:.78rem;font-weight:700;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px}
+input,select,textarea{
+  width:100%;padding:11px 14px;
+  border:1.5px solid var(--border);border-radius:var(--radius);
+  font-size:.95rem;outline:none;transition:.15s;background:var(--white);color:var(--text);
+}
+input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(26,115,232,.1)}
+textarea{resize:vertical;min-height:80px}
+
+/* ── BUTTONS ──────────────────────────────────────────── */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:11px 22px;border-radius:var(--radius);border:none;
+  font-size:.93rem;font-weight:600;cursor:pointer;transition:.15s;width:100%;
+}
+.btn-primary{background:var(--blue);color:#fff}
+.btn-primary:hover{background:#1557c0;transform:translateY(-1px)}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.btn-secondary{background:var(--white);color:var(--blue);border:1.5px solid var(--blue)}
+.btn-secondary:hover{background:#EBF4FF}
+.btn-danger{background:var(--error);color:#fff}
+.btn-danger:hover{background:#c0392b}
+.btn-success{background:var(--success);color:#fff}
+.btn-sm{padding:7px 14px;font-size:.82rem;width:auto}
+.btn-ghost{background:transparent;color:var(--blue);border:none;width:auto;padding:6px 10px;font-size:.88rem}
+
+/* ── CARDS ────────────────────────────────────────────── */
+.card{background:var(--white);border-radius:16px;padding:20px;box-shadow:var(--shadow);margin-bottom:16px;border:1px solid var(--border)}
+.ride-card{cursor:pointer;transition:.15s}
+.ride-card:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.11);border-color:#c5d3e8}
+.ride-route{display:flex;flex-direction:column;gap:5px;flex:1}
+.loc-row{display:flex;align-items:center;gap:8px;font-size:.93rem;color:var(--text)}
+.loc-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.loc-dot.from{background:var(--blue)}
+.loc-dot.to{background:var(--error)}
+.price-tag{font-size:1.5rem;font-weight:800;color:var(--blue)}
+.ride-meta{display:flex;gap:20px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);font-size:.82rem;color:var(--muted)}
+.ride-meta span{display:flex;align-items:center;gap:5px}
+
+/* ── GRID LAYOUTS ─────────────────────────────────────── */
+.action-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}
+.action-tile{
+  padding:22px 18px;border-radius:16px;cursor:pointer;color:#fff;
+  display:flex;flex-direction:column;gap:12px;transition:.15s;border:none;
+  min-height:110px;
+}
+.action-tile:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(0,0,0,.18)}
+.action-tile .tile-icon{font-size:1.8rem;line-height:1}
+.action-tile .tile-label{font-size:.88rem;font-weight:700;line-height:1.3}
+
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.three-col{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+
+/* ── STATS ────────────────────────────────────────────── */
+.stats-row{display:flex;gap:0}
+.stat-item{flex:1;text-align:center;padding:16px 8px}
+.stat-item:not(:last-child){border-right:1px solid var(--border)}
+.stat-val{font-size:1.4rem;font-weight:800;color:var(--text)}
+.stat-label{font-size:.72rem;color:var(--muted);margin-top:3px;text-transform:uppercase;letter-spacing:.4px}
+
+/* ── BADGES ───────────────────────────────────────────── */
+.badge{display:inline-block;padding:4px 11px;border-radius:20px;font-size:.73rem;font-weight:700;text-transform:uppercase;letter-spacing:.3px}
+.badge-pending{background:#FFF3CD;color:#856404}
+.badge-accepted{background:#D1FAE5;color:#065F46}
+.badge-rejected{background:#FEE2E2;color:#991B1B}
+.badge-completed{background:#DBEAFE;color:#1E40AF}
+.badge-cancelled{background:#F3F4F6;color:#6B7280}
+.badge-merge_request{background:#EDE9FE;color:#5B21B6}
+.badge-active{background:#D1FAE5;color:#065F46}
+
+/* ── SCORE RING ───────────────────────────────────────── */
+.score-ring-wrap{display:flex;justify-content:center;margin:20px 0}
+.score-ring{position:relative;width:140px;height:140px}
+.score-ring svg{width:140px;height:140px;transform:rotate(-90deg)}
+.score-ring-track{fill:none;stroke:#E0E6F0;stroke-width:10}
+.score-ring-fill{fill:none;stroke:var(--success);stroke-width:10;stroke-linecap:round;stroke-dasharray:395;transition:stroke-dashoffset 1.2s ease}
+.score-ring-label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.score-ring-pct{font-size:1.8rem;font-weight:800;color:var(--text)}
+.score-ring-sub{font-size:.72rem;color:var(--muted)}
+
+/* ── SOS ──────────────────────────────────────────────── */
+.sos-btn{background:var(--error);color:#fff;border:none;border-radius:50%;width:110px;height:110px;font-size:1rem;font-weight:800;cursor:pointer;animation:sos-pulse 1.5s infinite}
+@keyframes sos-pulse{0%{box-shadow:0 0 0 0 rgba(231,76,60,.4)}70%{box-shadow:0 0 0 24px rgba(231,76,60,0)}100%{box-shadow:0 0 0 0 rgba(231,76,60,0)}}
+.contact-card{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--white);border-radius:var(--radius);margin-bottom:8px;border:1px solid var(--border)}
+
+/* ── OTP ──────────────────────────────────────────────── */
+.otp-display{background:var(--navy);border-radius:16px;padding:28px;text-align:center;color:#fff;margin:16px 0}
+.otp-code{font-size:3rem;font-weight:800;letter-spacing:.6rem;color:var(--blue-light)}
+
+/* ── MISC ─────────────────────────────────────────────── */
+.chip{display:inline-block;padding:4px 11px;border-radius:20px;background:var(--surface);border:1px solid var(--border);font-size:.8rem;color:var(--muted)}
+.chip-blue{background:#EBF4FF;border-color:#BFDBFE;color:var(--blue)}
+.section-header{font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin:20px 0 10px}
+.score-bar{height:5px;border-radius:3px;background:var(--border);overflow:hidden;margin-top:8px}
+.score-bar-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--warning),var(--success));transition:.5s}
+.spinner{width:20px;height:20px;border:3px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── TOAST ────────────────────────────────────────────── */
+#toast{position:fixed;bottom:28px;right:28px;background:var(--navy);color:#fff;padding:13px 22px;border-radius:var(--radius);font-size:.9rem;z-index:9999;opacity:0;transition:.3s;pointer-events:none;white-space:nowrap;box-shadow:0 4px 20px rgba(0,0,0,.2)}
+#toast.show{opacity:1}
+#toast.success{background:var(--success)}
+#toast.error{background:var(--error)}
+
+/* ── MODAL (centered on desktop) ─────────────────────── */
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px}
+.modal-sheet{background:var(--white);border-radius:20px;padding:32px;width:100%;max-width:560px;max-height:88vh;overflow-y:auto;animation:modalIn .22s;box-shadow:0 20px 60px rgba(0,0,0,.2)}
+@keyframes modalIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+.modal-handle{display:none}
+.modal-sheet h3{font-size:1.3rem;font-weight:800;margin-bottom:4px}
+
+/* ── DRIVER INFO ──────────────────────────────────────── */
+.driver-row{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--border);margin-bottom:14px}
+.driver-avatar{width:48px;height:48px;border-radius:50%;background:var(--blue);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:1.2rem;flex-shrink:0}
+.fare-box{background:#EBF4FF;border-radius:var(--radius);padding:16px;margin:12px 0;border:1px solid #BFDBFE}
+.fare-total{font-size:1.5rem;font-weight:800;color:var(--blue)}
+.merge-banner{background:linear-gradient(135deg,#EDE9FE,#DDD6FE);border-radius:var(--radius);padding:16px;border:1px solid #C4B5FD;margin-bottom:12px}
+
+/* ── TOGGLE ───────────────────────────────────────────── */
+.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border)}
+.toggle-row:last-of-type{border-bottom:none}
+.toggle-label{font-size:.95rem;color:var(--text)}
+.toggle{position:relative;width:46px;height:26px;cursor:pointer}
+.toggle input{opacity:0;width:0;height:0}
+.toggle-slider{position:absolute;inset:0;background:#ccc;border-radius:26px;transition:.3s}
+.toggle-slider:before{content:'';position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.3s;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.toggle input:checked + .toggle-slider{background:var(--blue)}
+.toggle input:checked + .toggle-slider:before{transform:translateX(20px)}
+
+/* ── RANGE SLIDER ─────────────────────────────────────── */
+.range-row{display:flex;align-items:center;gap:12px;padding:8px 0}
+.range-row label{font-size:.85rem;color:var(--muted);min-width:140px}
+.range-row input[type=range]{flex:1;accent-color:var(--blue);height:4px}
+.range-row .range-val{font-size:.88rem;font-weight:700;min-width:72px;text-align:right;color:var(--text)}
+
+/* ── STARS ────────────────────────────────────────────── */
+.stars{display:flex;gap:6px}
+.star{font-size:1.6rem;cursor:pointer;line-height:1;transition:.1s}
+.star:hover{transform:scale(1.15)}
+.star.filled{color:var(--warning)}
+.star.empty{color:var(--border)}
+
+/* ── HOME HERO ────────────────────────────────────────── */
+.home-hero{
+  background:linear-gradient(135deg,var(--navy) 0%,#0D2244 100%);
+  border-radius:20px;padding:32px;color:#fff;margin-bottom:20px;
+  display:flex;align-items:center;justify-content:space-between;gap:24px;
+}
+.home-hero-left h2{font-size:1.8rem;font-weight:800;line-height:1.2;margin-bottom:8px}
+.home-hero-left p{color:#8fa5c4;font-size:.95rem}
+.home-hero-chips{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.hero-chip{padding:5px 14px;background:rgba(255,255,255,.1);border-radius:20px;font-size:.82rem;color:#c8d8ea;border:1px solid rgba(255,255,255,.15)}
+.home-hero-right{text-align:right;flex-shrink:0}
+.home-hero-right .big-num{font-size:3rem;font-weight:900;color:var(--blue-light);line-height:1}
+.home-hero-right .big-label{font-size:.8rem;color:#8fa5c4;margin-top:4px}
+
+/* ── RIDE LIST (search results) ───────────────────────── */
+.rides-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* ── PROFILE PAGE ─────────────────────────────────────── */
+.profile-header{display:flex;align-items:center;gap:24px;padding:28px;background:var(--white);border-radius:16px;margin-bottom:20px;border:1px solid var(--border);box-shadow:var(--shadow)}
+.profile-big-avatar{width:80px;height:80px;border-radius:50%;background:var(--blue);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:2rem;flex-shrink:0}
+
+/* ── SCROLL ───────────────────────────────────────────── */
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#c0ccd8;border-radius:3px}
+
+/* ── RESPONSIVE (narrow / tablet) ────────────────────── */
+@media(max-width:900px){
+  #auth-screen{grid-template-columns:1fr}
+  .auth-left{display:none}
+  #app-shell{grid-template-columns:1fr}
+  .sidebar{display:none}
+  .mobile-topbar{display:flex!important}
+  .mobile-bottomnav{display:flex!important}
+  .page{padding:16px}
+  .action-grid{grid-template-columns:1fr 1fr}
+  .two-col{grid-template-columns:1fr}
+  .rides-grid{grid-template-columns:1fr}
+  .home-hero{flex-direction:column;text-align:center}
+  .home-hero-right{text-align:center}
+}
+
+/* Mobile top/bottom bars — hidden on desktop */
+.mobile-topbar{
+  display:none;background:var(--navy);color:#fff;
+  padding:12px 16px;align-items:center;gap:10px;
+  position:sticky;top:0;z-index:100;border-bottom:1px solid rgba(255,255,255,.1);
+}
+.mobile-topbar h1{font-size:1.1rem;font-weight:800;flex:1}
+.mobile-topbar .avatar{width:34px;height:34px;border-radius:50%;background:var(--blue);display:flex;align-items:center;justify-content:center;font-weight:700;cursor:pointer;font-size:.88rem}
+.mobile-bottomnav{
+  display:none;background:var(--white);border-top:1px solid var(--border);
+  position:sticky;bottom:0;z-index:100;
+}
+.mobile-nav-btn{flex:1;border:none;background:transparent;padding:9px 4px 7px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);font-size:.6rem;font-weight:600;transition:.15s}
+.mobile-nav-btn.active{color:var(--blue)}
+.mobile-nav-btn svg{width:20px;height:20px}
+</style>
+</head>
+<body>
+
+<!-- Auth Screen -->
+<div id="auth-screen">
+  <!-- Left panel -->
+  <div class="auth-left">
+    <div class="auth-left-logo">🚗</div>
+    <h1>Rydex</h1>
+    <p>Bangalore's smart carpooling platform. Share rides, split costs, travel smarter.</p>
+    <div class="auth-features">
+      <div class="auth-feature"><span>🔍</span><span>Smart ride matching with haversine scoring</span></div>
+      <div class="auth-feature"><span>💸</span><span>Transparent fuel-cost fare splitting</span></div>
+      <div class="auth-feature"><span>🤝</span><span>Merge requests & group bookings</span></div>
+      <div class="auth-feature"><span>🛡️</span><span>Reliability scores & OTP verification</span></div>
+    </div>
+  </div>
+  <!-- Right panel -->
+  <div class="auth-right">
+    <div class="auth-card">
+      <h2>Welcome back</h2>
+      <div class="subtitle">Sign in to your Rydex account</div>
+      <div class="auth-tabs">
+        <button class="auth-tab active" onclick="switchTab('login')">Sign In</button>
+        <button class="auth-tab" onclick="switchTab('register')">Register</button>
+      </div>
+      <!-- Login -->
+      <div id="login-form">
+        <div class="form-group"><label>Email</label><input id="login-email" type="email" placeholder="you@example.com"/></div>
+        <div class="form-group"><label>Password</label><input id="login-pass" type="password" placeholder="••••••••"/></div>
+        <button class="btn btn-primary" onclick="doLogin()"><span id="login-btn-text">Sign In</span></button>
+        <div class="demo-hint">🧪 Demo account: <strong>arjun@rydex.demo</strong> / <strong>demo1234</strong><br><span style="font-size:.8rem;opacity:.8">(click "Load Demo Rides" on the home page first)</span></div>
+      </div>
+      <!-- Register -->
+      <div id="register-form" class="hidden">
+        <div class="form-group"><label>Full Name</label><input id="reg-name" placeholder="Arjun Kumar"/></div>
+        <div class="form-group"><label>Email</label><input id="reg-email" type="email" placeholder="you@example.com"/></div>
+        <div class="form-group"><label>Password</label><input id="reg-pass" type="password" placeholder="min 6 chars"/></div>
+        <button class="btn btn-primary" onclick="doRegister()"><span id="reg-btn-text">Create Account</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Main App Shell -->
+<div id="app-shell" class="hidden">
+
+  <!-- Mobile top bar (hidden on desktop) -->
+  <div class="mobile-topbar">
+    <span>🚗</span>
+    <h1 id="mobile-title">Rydex</h1>
+    <div class="avatar" id="mobile-avatar" onclick="showPage('profile')">?</div>
+  </div>
+
+  <!-- Sidebar (desktop) -->
+  <div class="sidebar">
+    <div class="sidebar-logo">
+      <span>🚗</span>
+      <h1>Rydex</h1>
+    </div>
+    <div class="sidebar-user">
+      <div class="sidebar-avatar" id="sidebar-avatar" onclick="showPage('profile')">?</div>
+      <div class="sidebar-user-info">
+        <div class="sidebar-user-name" id="sidebar-name">—</div>
+        <div class="sidebar-user-role" id="sidebar-role">Passenger</div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <button class="nav-btn active" data-page="home" onclick="showPage('home')">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+        <span class="nav-label">Home</span>
+      </button>
+      <button class="nav-btn" data-page="search" onclick="showPage('search')">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        <span class="nav-label">Find a Ride</span>
+      </button>
+      <button class="nav-btn" data-page="offer" onclick="showPage('offer')">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>
+        <span class="nav-label">Offer a Ride</span>
+      </button>
+      <button class="nav-btn" data-page="myrides" onclick="showPage('myrides')">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+        <span class="nav-label">My Rides</span>
+      </button>
+      <button class="nav-btn" data-page="profile" onclick="showPage('profile')">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+        <span class="nav-label">Profile</span>
+      </button>
+    </nav>
+    <div class="sidebar-bottom">
+      <button onclick="logout()">Sign Out</button>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="main-content">
+    <div id="page-home" class="page hidden"></div>
+    <div id="page-search" class="page hidden"></div>
+    <div id="page-offer" class="page hidden"></div>
+    <div id="page-myrides" class="page hidden"></div>
+    <div id="page-profile" class="page hidden"></div>
+  </div>
+
+  <!-- Mobile bottom nav -->
+  <nav class="mobile-bottomnav">
+    <button class="mobile-nav-btn" data-page="home" onclick="showPage('home')">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home
+    </button>
+    <button class="mobile-nav-btn" data-page="search" onclick="showPage('search')">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>Find
+    </button>
+    <button class="mobile-nav-btn" data-page="offer" onclick="showPage('offer')">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>Offer
+    </button>
+    <button class="mobile-nav-btn" data-page="myrides" onclick="showPage('myrides')">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>My Rides
+    </button>
+    <button class="mobile-nav-btn" data-page="profile" onclick="showPage('profile')">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>Profile
+    </button>
+  </nav>
+</div>
+      <div class="form-group"><label>Email</label><input id="reg-email" type="email" placeholder="you@example.com"/></div>
+      <div class="form-group"><label>Password</label><input id="reg-pass" type="password" placeholder="min 6 chars"/></div>
+      <button class="btn btn-primary" onclick="doRegister()"><span id="reg-btn-text">Create Account</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal container -->
+<div id="modal-container"></div>
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+//  State
+// ═══════════════════════════════════════════════════════════════════
+const API = '';  // same origin
+let token = localStorage.getItem('rydex_token') || null;
+let myProfile = null;
+let currentPage = 'home';
+
+// Demo location list (matches backend)
+const DEMO_LOCS = {
+  'HSR Layout':       [12.9116, 77.6473],
+  'Koramangala':      [12.9352, 77.6245],
+  'Indiranagar':      [12.9784, 77.6408],
+  'Jayanagar':        [12.9250, 77.5938],
+  'Whitefield':       [12.9698, 77.7500],
+  'Electronic City':  [12.8458, 77.6603],
+  'MG Road':          [12.9757, 77.6011],
+  'Manyata Tech Park':[13.0475, 77.6218],
+  'Bangalore City':   [12.9716, 77.5946],
+};
+
+// ═══════════════════════════════════════════════════════════════════
+//  API helpers
+// ═══════════════════════════════════════════════════════════════════
+async function api(method, path, body) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (token) opts.headers['Authorization'] = 'Bearer ' + token;
+  if (body !== undefined) opts.body = JSON.stringify(body);
+  const res = await fetch(API + path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || 'Request failed');
+  return data;
+}
+
+function toast(msg, type = '') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show ' + type;
+  setTimeout(() => el.className = '', 3000);
+}
+
+function fmt(dt) {
+  const d = new Date(dt.endsWith('Z') ? dt : dt + 'Z');
+  return d.toLocaleString('en-IN', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+
+function fmtDate(dt) {
+  const d = new Date(dt.endsWith('Z') ? dt : dt + 'Z');
+  return d.toLocaleDateString('en-IN', { weekday:'short', day:'numeric', month:'short' });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Auth
+// ═══════════════════════════════════════════════════════════════════
+function switchTab(tab) {
+  document.querySelectorAll('.auth-tab').forEach((t,i) => t.classList.toggle('active', (i===0) === (tab==='login')));
+  document.getElementById('login-form').classList.toggle('hidden', tab !== 'login');
+  document.getElementById('register-form').classList.toggle('hidden', tab !== 'register');
+}
+
+async function doLogin() {
+  const email = document.getElementById('login-email').value.trim();
+  const pass  = document.getElementById('login-pass').value;
+  if (!email || !pass) return toast('Fill all fields', 'error');
+  const btn = document.getElementById('login-btn-text');
+  btn.innerHTML = '<div class="spinner"></div>';
+  try {
+    const res = await api('POST', '/auth/login', { email, password: pass });
+    token = res.access_token;
+    localStorage.setItem('rydex_token', token);
+    myProfile = res.profile;
+    enterApp();
+  } catch(e) { toast(e.message, 'error'); }
+  finally { btn.textContent = 'Sign In'; }
+}
+
+async function doRegister() {
+  const name  = document.getElementById('reg-name').value.trim();
+  const email = document.getElementById('reg-email').value.trim();
+  const pass  = document.getElementById('reg-pass').value;
+  if (!name || !email || !pass) return toast('Fill all fields', 'error');
+  if (pass.length < 6) return toast('Password must be at least 6 chars', 'error');
+  const btn = document.getElementById('reg-btn-text');
+  btn.innerHTML = '<div class="spinner"></div>';
+  try {
+    const res = await api('POST', '/auth/register', { email, password: pass, name });
+    token = res.access_token;
+    localStorage.setItem('rydex_token', token);
+    myProfile = res.profile;
+    enterApp();
+  } catch(e) { toast(e.message, 'error'); }
+  finally { btn.textContent = 'Create Account'; }
+}
+
+function logout() {
+  token = null; myProfile = null;
+  localStorage.removeItem('rydex_token');
+  document.getElementById('auth-screen').classList.remove('hidden');
+  document.getElementById('app-shell').classList.add('hidden');
+  closeModal();
+}
+
+async function enterApp() {
+  if (!myProfile) {
+    try { myProfile = await api('GET', '/profile/me'); } catch(e) { logout(); return; }
+  }
+  document.getElementById('auth-screen').classList.add('hidden');
+  document.getElementById('app-shell').classList.remove('hidden');
+  const initial = (myProfile.name||'?')[0].toUpperCase();
+  document.getElementById('sidebar-avatar').textContent = initial;
+  document.getElementById('mobile-avatar').textContent = initial;
+  document.getElementById('sidebar-name').textContent = myProfile.name;
+  document.getElementById('sidebar-role').textContent = myProfile.is_driver ? '🚗 Driver & Passenger' : '🧍 Passenger';
+  showPage('home');
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Navigation
+// ═══════════════════════════════════════════════════════════════════
+function showPage(name) {
+  currentPage = name;
+  document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.page === name));
+  document.querySelectorAll('.mobile-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.page === name));
+  const el = document.getElementById('page-' + name);
+  el.classList.remove('hidden');
+  const titles = { home:'Home', search:'Find a Ride', offer:'Offer a Ride', myrides:'My Rides', profile:'Profile' };
+  const t = titles[name] || 'Rydex';
+  if (document.getElementById('mobile-title')) document.getElementById('mobile-title').textContent = t;
+  renderPage(name);
+}
+
+function renderPage(name) {
+  if (name === 'home')    renderHome();
+  if (name === 'search')  renderSearch();
+  if (name === 'offer')   renderOffer();
+  if (name === 'myrides') renderMyRides();
+  if (name === 'profile') renderProfile();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Home Page
+// ═══════════════════════════════════════════════════════════════════
+async function renderHome() {
+  const el = document.getElementById('page-home');
+  el.innerHTML = `
+    <div class="home-hero">
+      <div class="home-hero-left">
+        <h2>Where are you<br>going today?</h2>
+        <p>Find a ride or offer yours — split the cost, reduce traffic.</p>
+        <div class="home-hero-chips">
+          <span class="hero-chip">${myProfile.is_driver ? '🚗 Driver mode on' : '🧍 Passenger mode'}</span>
+          <span class="hero-chip">⭐ ${myProfile.average_rating.toFixed(1)} rating</span>
+          <span class="hero-chip">✅ ${(myProfile.reliability_score*100).toFixed(0)}% reliable</span>
+        </div>
+      </div>
+      <div class="home-hero-right">
+        <div class="big-num">${myProfile.total_rides_as_driver + myProfile.total_rides_as_passenger}</div>
+        <div class="big-label">Total Rides</div>
+      </div>
+    </div>
+    <div class="action-grid">
+      <button class="action-tile" style="background:var(--blue);border:none" onclick="showPage('search')">
+        <div class="tile-icon">🔍</div><div class="tile-label">Find a Ride</div>
+      </button>
+      <button class="action-tile" style="background:var(--navy);border:none" onclick="${myProfile.is_driver ? "showPage('offer')" : "toast('Enable driver mode in Profile first','error')"}">
+        <div class="tile-icon">🚗</div><div class="tile-label">Offer a Ride</div>
+      </button>
+      <button class="action-tile" style="background:#6C3FC8;border:none" onclick="showGroupBooking()">
+        <div class="tile-icon">👥</div><div class="tile-label">Group Booking</div>
+      </button>
+      <button class="action-tile" style="background:var(--success);border:none" onclick="showReliability()">
+        <div class="tile-icon">🛡️</div><div class="tile-label">My Reliability</div>
+      </button>
+    </div>
+    <div class="card" style="margin-bottom:20px">
+      <div class="stats-row">
+        <div class="stat-item"><div class="stat-val">${myProfile.total_rides_as_driver}</div><div class="stat-label">As Driver</div></div>
+        <div class="stat-item"><div class="stat-val">${myProfile.total_rides_as_passenger}</div><div class="stat-label">As Passenger</div></div>
+        <div class="stat-item"><div class="stat-val">⭐ ${myProfile.average_rating.toFixed(1)}</div><div class="stat-label">Avg Rating</div></div>
+        <div class="stat-item"><div class="stat-val">${(myProfile.reliability_score*100).toFixed(0)}%</div><div class="stat-label">Reliability</div></div>
+        <div class="stat-item"><div class="stat-val">${myProfile.cancelled_rides}</div><div class="stat-label">Cancelled</div></div>
+      </div>
+    </div>
+    <div id="seed-banner"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+      <div class="section-header" style="margin:0">Available Rides</div>
+      <button class="btn-ghost" onclick="showPage('search')">See all →</button>
+    </div>
+    <div id="home-rides" class="rides-grid"><div style="color:var(--muted);padding:32px;text-align:center;grid-column:1/-1">Loading…</div></div>
+  `;
+  renderSeedBanner();
+  loadUpcomingRides();
+}
+function renderSeedBanner() {
+  document.getElementById('seed-banner').innerHTML = `
+    <div class="card" style="border:1.5px dashed var(--warning);background:#FFFBEB;margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span style="font-size:1.2rem">🧪</span>
+        <div style="flex:1;font-size:.88rem;color:var(--text)">Load 8 demo rides to explore the app</div>
+        <button class="btn btn-sm" style="background:var(--warning);color:#fff;width:auto" onclick="seedDemo()">Load Demo</button>
+      </div>
+    </div>`;
+}
+
+async function seedDemo() {
+  try {
+    const res = await api('POST', '/seed/demo');
+    toast(res.message, 'success');
+    loadUpcomingRides();
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+async function loadUpcomingRides() {
+  const el = document.getElementById('home-rides');
+  if (!el) return;
+  try {
+    const rides = await api('GET', '/rides/upcoming?limit=6');
+    if (!rides.length) {
+      el.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:32px">No rides yet — click "Load Demo" above 👆</div>`;
+      return;
+    }
+    el.innerHTML = rides.map(rideCardHtml).join('');
+  } catch(e) { el.innerHTML = `<div style="color:var(--error);padding:16px">${e.message}</div>`; }
+}
+
+function rideCardHtml(r, score) {
+  const scoreHtml = score !== undefined ? `
+    <div class="score-bar" style="margin-top:8px">
+      <div class="score-bar-fill" style="width:${Math.round(score*100)}%"></div>
+    </div>
+    <div style="font-size:.75rem;color:var(--muted);margin-top:2px">Match: ${(score*100).toFixed(0)}%</div>` : '';
+  return `<div class="card ride-card" onclick="showRideDetail(${r.id})">
+    <div style="display:flex;gap:12px">
+      <div class="ride-route">
+        <div class="loc-row"><div class="loc-dot from"></div><strong>${r.from_address}</strong></div>
+        <div style="color:var(--muted);font-size:.75rem;padding:2px 0 2px 16px">↓</div>
+        <div class="loc-row"><div class="loc-dot to"></div><strong>${r.to_address}</strong></div>
+      </div>
+      <div style="text-align:right">
+        <div class="price-tag">₹${r.price_per_seat.toFixed(0)}</div>
+        <div style="font-size:.75rem;color:var(--muted)">per seat</div>
+      </div>
+    </div>
+    <div class="ride-meta">
+      <span>🕐 ${fmt(r.departure_time)}</span>
+      <span>💺 ${r.seats_available}/${r.total_seats}</span>
+      ${r.preferences ? `<span>💬 ${r.preferences.substring(0,20)}</span>` : ''}
+    </div>
+    ${scoreHtml}
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Find Ride (Search)
+// ═══════════════════════════════════════════════════════════════════
+function renderSearch() {
+  const opts = Object.keys(DEMO_LOCS).map(k => `<option>${k}</option>`).join('');
+  const now = new Date(); now.setHours(now.getHours()+1);
+  const isoLocal = new Date(now.getTime() - now.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  document.getElementById('page-search').innerHTML = `
+    <div class="card" style="margin-bottom:20px">
+      <div style="font-size:1.1rem;font-weight:700;margin-bottom:16px">Search for a Ride</div>
+      <div class="two-col">
+        <div class="form-group"><label>From</label>
+          <select id="s-from"><option value="">Select pickup…</option>${opts}</select>
+        </div>
+        <div class="form-group"><label>To</label>
+          <select id="s-to"><option value="">Select destination…</option>${opts}</select>
+        </div>
+      </div>
+      <div class="two-col">
+        <div class="form-group"><label>Date &amp; Time</label>
+          <input id="s-time" type="datetime-local" value="${isoLocal}"/>
+        </div>
+        <div class="form-group"><label>Seats needed</label>
+          <select id="s-seats">${[1,2,3,4].map(i=>`<option${i===1?' selected':''}>${i}</option>`).join('')}</select>
+        </div>
+      </div>
+      <button class="btn btn-primary" style="max-width:200px" onclick="doSearch()">🔍 Search Rides</button>
+    </div>
+    <div id="search-results"></div>
+  `;
+}
+async function doSearch() {
+  const fromName = document.getElementById('s-from').value;
+  const toName   = document.getElementById('s-to').value;
+  const timeVal  = document.getElementById('s-time').value;
+  const seats    = parseInt(document.getElementById('s-seats').value);
+  if (!fromName || !toName) return toast('Pick both locations', 'error');
+  if (!timeVal) return toast('Pick a time', 'error');
+
+  const fromCoords = DEMO_LOCS[fromName];
+  const toCoords   = DEMO_LOCS[toName];
+  const el = document.getElementById('search-results');
+  el.innerHTML = `<div style="text-align:center;padding:32px;color:var(--muted)">Searching…</div>`;
+
+  try {
+    const results = await api('POST', '/rides/search', {
+      from_address: fromName, from_lat: fromCoords[0], from_lng: fromCoords[1],
+      to_address: toName, to_lat: toCoords[0], to_lng: toCoords[1],
+      departure_time: new Date(timeVal).toISOString(),
+      flex_minutes_before: 120, flex_minutes_after: 120, seats_needed: seats,
+    });
+
+    if (!results.length) {
+      el.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:32px">No rides found. Try loading demo data first.</div>`;
+      return;
+    }
+    el.innerHTML = `<div class="section-header">${results.length} ride${results.length>1?'s':''} found</div><div class="rides-grid" id="results-grid"></div>`;
+    const grid = document.getElementById('results-grid');
+    results.forEach(r => {
+      const div = document.createElement('div');
+      div.innerHTML = rideCardHtml(r.ride, r.match_score);
+      div.querySelector('.ride-card').onclick = () => showRideDetail(r.ride.id, r, seats, fromName, fromCoords, toName, toCoords);
+      grid.appendChild(div);
+    });
+  } catch(e) { el.innerHTML = `<div style="color:var(--error);padding:16px">${e.message}</div>`; }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Ride Detail Modal
+// ═══════════════════════════════════════════════════════════════════
+async function showRideDetail(rideId, matchData, seatsNeeded, pickupName, pickupCoords, dropName, dropCoords) {
+  try {
+    const data = await api('GET', `/rides/${rideId}`);
+    const r = data.ride;
+    const driver = data.driver_profile;
+    const match = matchData || {};
+    const seats = seatsNeeded || 1;
+    const pName = pickupName || r.from_address;
+    const pCoords = pickupCoords || [r.from_lat, r.from_lng];
+    const dName = dropName || r.to_address;
+    const dCoords = dropCoords || [r.to_lat, r.to_lng];
+
+    const fare = r.price_per_seat * seats;
+    const isMyRide = driver && driver.id === myProfile.id;
+
+    openModal(`
+      <div class="modal-handle"></div>
+      <h3 style="margin-bottom:4px">${r.from_address} → ${r.to_address}</h3>
+      <div style="color:var(--muted);font-size:.88rem;margin-bottom:16px">🕐 ${fmt(r.departure_time)} &nbsp;·&nbsp; <span class="badge badge-${r.status}">${r.status}</span></div>
+
+      ${driver ? `<div class="driver-row">
+        <div class="driver-avatar">${driver.name[0]}</div>
+        <div>
+          <div style="font-weight:700">${driver.name}</div>
+          <div style="font-size:.82rem;color:var(--muted)">⭐ ${driver.average_rating.toFixed(1)} · ${driver.total_rides_as_driver} rides · ${(driver.reliability_score*100).toFixed(0)}% reliable</div>
+        </div>
+      </div>` : ''}
+
+      <div class="fare-box">
+        <div style="font-size:.8rem;color:var(--muted);margin-bottom:4px">Estimated Fare (${seats} seat${seats>1?'s':''})</div>
+        <div class="fare-total">₹${fare.toFixed(0)}</div>
+        <div style="font-size:.78rem;color:var(--muted);margin-top:4px">₹${r.price_per_seat.toFixed(0)}/seat · ${r.estimated_distance_km.toFixed(1)} km · Fuel share model</div>
+      </div>
+
+      ${match.score_breakdown ? `<div style="font-size:.78rem;color:var(--muted);background:var(--surface);padding:10px;border-radius:8px;margin-bottom:12px">${match.score_breakdown}</div>` : ''}
+
+      <div class="ride-meta" style="margin-bottom:16px">
+        <span>💺 ${r.seats_available}/${r.total_seats} seats</span>
+        <span>⏱ ±${r.flex_minutes_before}min flex</span>
+        ${r.preferences ? `<span>💬 ${r.preferences}</span>` : ''}
+        ${r.is_recurring ? '<span>🔁 Recurring</span>' : ''}
+      </div>
+
+      ${!isMyRide && r.status === 'active' && r.seats_available >= seats ? `
+        <div class="form-group"><label>Note to driver (optional)</label>
+          <input id="book-note" placeholder="e.g. I'll be at the gate…"/>
+        </div>
+        <div style="display:flex;gap:10px">
+          <button class="btn btn-primary" onclick="doBook(${r.id},'${pName}',${pCoords[0]},${pCoords[1]},'${dName}',${dCoords[0]},${dCoords[1]},${seats},${match.match_score||0},${match.pickup_distance_km||0})">
+            📍 Book Ride
+          </button>
+          <button class="btn btn-secondary" style="width:auto;padding:12px 16px" onclick="doBook(${r.id},'${pName}',${pCoords[0]},${pCoords[1]},'${dName}',${dCoords[0]},${dCoords[1]},${seats},${match.match_score||0},${match.pickup_distance_km||0},true)">
+            🤝 Merge
+          </button>
+        </div>
+      ` : (isMyRide ? '<div style="color:var(--muted);text-align:center;padding:8px">This is your ride</div>' : '')}
+    `);
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+async function doBook(rideId, pName, pLat, pLng, dName, dLat, dLng, seats, matchScore, detourKm, isMerge) {
+  const note = document.getElementById('book-note')?.value || '';
+  try {
+    const booking = await api('POST', '/bookings/request', {
+      ride_id: rideId, seats_requested: seats,
+      pickup_address: pName, pickup_lat: pLat, pickup_lng: pLng,
+      drop_address: dName, drop_lat: dLat, drop_lng: dLng,
+      match_score: matchScore, pickup_detour_km: detourKm,
+      passenger_note: note || null, is_merge_request: !!isMerge,
+    });
+    closeModal();
+    toast(isMerge ? '🤝 Merge request sent!' : '✅ Booking requested!', 'success');
+    setTimeout(() => { showPage('myrides'); }, 800);
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Offer Ride
+// ═══════════════════════════════════════════════════════════════════
+function renderOffer() {
+  if (!myProfile.is_driver) {
+    document.getElementById('page-offer').innerHTML = `
+      <div style="max-width:480px">
+        <div class="card" style="text-align:center;padding:40px">
+          <div style="font-size:3rem;margin-bottom:16px">🚗</div>
+          <div style="font-size:1.2rem;font-weight:800;margin-bottom:8px">Driver Mode Required</div>
+          <div style="color:var(--muted);margin-bottom:20px;font-size:.93rem;line-height:1.5">Enable driver mode in your profile to start offering rides and earning.</div>
+          <button class="btn btn-primary" onclick="showPage('profile')">Go to Profile →</button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const opts = Object.keys(DEMO_LOCS).map(k => `<option>${k}</option>`).join('');
+  const now = new Date(); now.setHours(now.getHours()+1); now.setMinutes(0);
+  const isoLocal = new Date(now.getTime() - now.getTimezoneOffset()*60000).toISOString().slice(0,16);
+
+  document.getElementById('page-offer').innerHTML = `
+    <div style="font-size:1.3rem;font-weight:800;margin-bottom:20px">Post a New Ride</div>
+    <div class="two-col" style="align-items:start">
+      <div>
+        <div class="card">
+          <div style="font-weight:700;margin-bottom:14px">📍 Route</div>
+          <div class="form-group"><label>From</label>
+            <select id="o-from"><option value="">Select pickup…</option>${opts}</select>
+          </div>
+          <div class="form-group"><label>To</label>
+            <select id="o-to"><option value="">Select destination…</option>${opts}</select>
+          </div>
+        </div>
+        <div class="card">
+          <div style="font-weight:700;margin-bottom:14px">🕐 Departure</div>
+          <div class="form-group"><label>Date &amp; Time</label>
+            <input id="o-time" type="datetime-local" value="${isoLocal}"/>
+          </div>
+          <div class="range-row">
+            <label>Flexibility window</label>
+            <input type="range" id="o-flex" min="0" max="60" value="15" step="5" oninput="document.getElementById('o-flex-val').textContent='±'+this.value+' min'"/>
+            <div class="range-val" id="o-flex-val">±15 min</div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <div style="font-weight:700;margin-bottom:14px">💺 Seats &amp; Cost</div>
+          <div class="two-col">
+            <div class="form-group"><label>Seats Available</label>
+              <select id="o-seats">${[1,2,3,4,5,6].map((i)=>`<option${i===2?' selected':''}>${i}</option>`).join('')}</select>
+            </div>
+            <div class="form-group"><label>Distance (km)</label>
+              <input id="o-dist" type="number" value="20" min="1" max="200"/>
+            </div>
+          </div>
+          <div class="range-row">
+            <label>Total fuel cost</label>
+            <input type="range" id="o-fuel" min="50" max="2000" value="200" step="50" oninput="updatePriceCalc()"/>
+            <div class="range-val" id="o-fuel-val">₹200</div>
+          </div>
+          <div style="background:#EBF4FF;border:1px solid #BFDBFE;border-radius:var(--radius);padding:14px;margin-top:8px">
+            <div style="font-size:.9rem;color:var(--blue)">💰 Each passenger pays <strong id="price-per-seat">₹100</strong></div>
+          </div>
+        </div>
+        <div class="card">
+          <div style="font-weight:700;margin-bottom:14px">⚙️ Preferences</div>
+          <div class="form-group"><label>Notes (optional)</label>
+            <input id="o-pref" placeholder="e.g. No smoking, music ok, women only…"/>
+          </div>
+          <div class="toggle-row">
+            <span class="toggle-label">🔁 Recurring daily ride</span>
+            <label class="toggle"><input type="checkbox" id="o-recurring"/><span class="toggle-slider"></span></label>
+          </div>
+        </div>
+        <div id="offer-error" style="color:var(--error);font-size:.88rem;margin:4px 0 8px"></div>
+        <button class="btn btn-primary" onclick="doOfferRide()">🚗 Post Ride</button>
+      </div>
+    </div>
+  `;
+}
+function updatePriceCalc() {
+  const fuel = parseInt(document.getElementById('o-fuel').value);
+  const seats = parseInt(document.getElementById('o-seats').value||2);
+  document.getElementById('o-fuel-val').textContent = '₹' + fuel;
+  document.getElementById('price-per-seat').textContent = '₹' + Math.round(fuel/seats);
+}
+
+async function doOfferRide() {
+  const fromName = document.getElementById('o-from').value;
+  const toName   = document.getElementById('o-to').value;
+  const timeVal  = document.getElementById('o-time').value;
+  const seats    = parseInt(document.getElementById('o-seats').value);
+  const dist     = parseFloat(document.getElementById('o-dist').value);
+  const fuel     = parseFloat(document.getElementById('o-fuel').value);
+  const flex     = parseInt(document.getElementById('o-flex').value);
+  const pref     = document.getElementById('o-pref').value.trim();
+  const recurring= document.getElementById('o-recurring').checked;
+  const errEl    = document.getElementById('offer-error');
+
+  if (!fromName || !toName) { errEl.textContent = 'Select both locations'; return; }
+  if (!timeVal) { errEl.textContent = 'Pick a departure time'; return; }
+  errEl.textContent = '';
+
+  const fromCoords = DEMO_LOCS[fromName];
+  const toCoords   = DEMO_LOCS[toName];
+  const price = Math.round(fuel / seats);
+
+  try {
+    await api('POST', '/rides/offer', {
+      from_address: fromName, from_lat: fromCoords[0], from_lng: fromCoords[1],
+      to_address: toName, to_lat: toCoords[0], to_lng: toCoords[1],
+      departure_time: new Date(timeVal).toISOString(),
+      flex_minutes_before: flex, flex_minutes_after: flex,
+      total_seats: seats, estimated_distance_km: dist,
+      estimated_fuel_cost_rs: fuel, price_per_seat: price,
+      preferences: pref || null, is_recurring: recurring,
+    });
+    toast('🚗 Ride posted!', 'success');
+    setTimeout(() => showPage('myrides'), 800);
+  } catch(e) { errEl.textContent = e.message; }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  My Rides
+// ═══════════════════════════════════════════════════════════════════
+let myridesTab = 'bookings';
+
+async function renderMyRides() {
+  const el = document.getElementById('page-myrides');
+  el.innerHTML = `
+    <div class="auth-tabs" style="margin-bottom:16px">
+      <button class="auth-tab ${myridesTab==='bookings'?'active':''}" onclick="switchMyridesTab('bookings')">As Passenger</button>
+      <button class="auth-tab ${myridesTab==='driver'?'active':''}" onclick="switchMyridesTab('driver')">As Driver</button>
+    </div>
+    <div id="myrides-content"><div style="text-align:center;padding:32px;color:var(--muted)">Loading…</div></div>
+  `;
+  loadMyridesContent();
+}
+
+function switchMyridesTab(tab) {
+  myridesTab = tab;
+  renderMyRides();
+}
+
+async function loadMyridesContent() {
+  const el = document.getElementById('myrides-content');
+  if (!el) return;
+  try {
+    if (myridesTab === 'bookings') {
+      const data = await api('GET', '/bookings/my');
+      if (!data.length) { el.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:32px">No bookings yet. Find a ride!</div>`; return; }
+      el.innerHTML = data.map(item => bookingCardHtml(item.booking, item.ride)).join('');
+    } else {
+      const [rides, driverBookings] = await Promise.all([
+        api('GET', '/rides/my-offered'),
+        api('GET', '/bookings/driver'),
+      ]);
+      if (!rides.length && !driverBookings.length) {
+        el.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:32px">No rides offered yet.</div>`;
+        return;
+      }
+      let html = '';
+      if (driverBookings.length) {
+        html += `<div class="section-header">Incoming Requests</div>`;
+        html += driverBookings.filter(d => ['pending','merge_request'].includes(d.booking.status)).map(d =>
+          driverBookingCardHtml(d.booking, d.passenger_profile, d.ride)).join('');
+        html += `<div class="section-header">All Requests</div>`;
+        html += driverBookings.map(d => driverBookingCardHtml(d.booking, d.passenger_profile, d.ride)).join('');
+      }
+      if (rides.length) {
+        html += `<div class="section-header">My Posted Rides</div>`;
+        html += rides.map(r => rideCardHtml(r)).join('');
+      }
+      el.innerHTML = html || '<div class="card" style="text-align:center;color:var(--muted);padding:32px">Nothing yet.</div>';
+    }
+  } catch(e) { el.innerHTML = `<div style="color:var(--error);padding:16px">${e.message}</div>`; }
+}
+
+function bookingCardHtml(b, ride) {
+  const actions = [];
+  if (['pending','accepted','merge_request'].includes(b.status)) {
+    actions.push(`<button class="btn btn-sm btn-danger" style="width:auto" onclick="cancelBooking(${b.id})">Cancel</button>`);
+  }
+  if (b.status === 'accepted') {
+    actions.push(`<button class="btn btn-sm btn-secondary" style="width:auto" onclick="showOtp(${b.id})">🔑 OTP</button>`);
+    actions.push(`<button class="btn btn-sm" style="background:#E74C3C;color:#fff;width:auto" onclick="showSos(${b.id})">🆘 SOS</button>`);
+  }
+  if (b.status === 'completed') {
+    actions.push(`<button class="btn btn-sm btn-primary" style="width:auto" onclick="showRateModal(${b.id},${ride?.driver_profile_id||0})">⭐ Rate</button>`);
+  }
+  return `<div class="card">
+    ${ride ? `<div style="font-weight:700;margin-bottom:4px">${ride.from_address} → ${ride.to_address}</div>
+    <div style="font-size:.82rem;color:var(--muted);margin-bottom:8px">🕐 ${fmt(ride.departure_time)}</div>` : ''}
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+      <span class="badge badge-${b.status}">${b.status.replace('_',' ')}</span>
+      <span style="font-weight:700;color:var(--blue)">₹${b.fare_amount.toFixed(0)}</span>
+    </div>
+    ${b.otp && b.status === 'accepted' ? `<div style="font-size:.8rem;background:#EBF4FF;border-radius:8px;padding:6px 10px;margin-bottom:8px">🔑 OTP: <strong>${b.otp}</strong></div>` : ''}
+    ${b.driver_note ? `<div style="font-size:.8rem;color:var(--muted)">Driver: ${b.driver_note}</div>` : ''}
+    ${actions.length ? `<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">${actions.join('')}</div>` : ''}
+  </div>`;
+}
+
+function driverBookingCardHtml(b, pax, ride) {
+  const actions = [];
+  if (['pending','merge_request'].includes(b.status)) {
+    actions.push(`<button class="btn btn-sm btn-success" style="width:auto" onclick="respondBooking(${b.id},'accepted')">✅ Accept</button>`);
+    actions.push(`<button class="btn btn-sm btn-danger" style="width:auto" onclick="respondBooking(${b.id},'rejected')">❌ Reject</button>`);
+  }
+  if (b.status === 'accepted') {
+    actions.push(`<button class="btn btn-sm btn-primary" style="width:auto" onclick="completeBooking(${b.id})">✔ Complete</button>`);
+  }
+  const isMerge = b.status === 'merge_request';
+  return `<div class="card${isMerge?' merge-banner':''}">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+      <div style="font-weight:700">${pax ? pax.name : 'Passenger'} ${isMerge ? '<span class="chip" style="background:#EDE9FE;color:#5B21B6;font-size:.7rem">Merge</span>' : ''}</div>
+      <span class="badge badge-${b.status}">${b.status.replace('_',' ')}</span>
+    </div>
+    ${pax ? `<div style="font-size:.8rem;color:var(--muted);margin-bottom:6px">⭐ ${pax.average_rating.toFixed(1)} · ${(pax.reliability_score*100).toFixed(0)}% reliable</div>` : ''}
+    <div style="font-size:.85rem;margin-bottom:6px">
+      📍 ${b.pickup_address} → ${b.drop_address}<br>
+      💺 ${b.seats_requested} seat${b.seats_requested>1?'s':''} · ₹${b.fare_amount.toFixed(0)}
+    </div>
+    ${b.passenger_note ? `<div style="font-size:.8rem;color:var(--muted);margin-bottom:8px">💬 "${b.passenger_note}"</div>` : ''}
+    ${ride ? `<div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">Ride: ${ride.from_address} → ${ride.to_address}</div>` : ''}
+    ${actions.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${actions.join('')}</div>` : ''}
+  </div>`;
+}
+
+async function cancelBooking(id) {
+  if (!confirm('Cancel this booking?')) return;
+  try {
+    await api('POST', `/bookings/${id}/cancel`);
+    toast('Booking cancelled', 'success');
+    loadMyridesContent();
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+async function respondBooking(id, action) {
+  try {
+    await api('POST', `/bookings/${id}/respond`, { action, driver_note: null });
+    toast(action === 'accepted' ? '✅ Accepted!' : '❌ Rejected', 'success');
+    loadMyridesContent();
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+async function completeBooking(id) {
+  if (!confirm('Mark this booking as completed?')) return;
+  try {
+    await api('POST', `/bookings/${id}/complete`);
+    toast('✅ Ride completed!', 'success');
+    myProfile = await api('GET', '/profile/me');
+    loadMyridesContent();
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  OTP Modal
+// ═══════════════════════════════════════════════════════════════════
+async function showOtp(bookingId) {
+  try {
+    const data = await api('GET', `/bookings/${bookingId}/otp`);
+    openModal(`
+      <div class="modal-handle"></div>
+      <h3 style="text-align:center;margin-bottom:4px">Your Ride OTP</h3>
+      <p style="text-align:center;color:var(--muted);font-size:.88rem;margin-bottom:16px">Share this code with your driver to verify the ride</p>
+      <div class="otp-display">
+        <div style="font-size:.85rem;margin-bottom:8px;color:#a0b0c0">One-Time Password</div>
+        <div class="otp-code">${data.otp}</div>
+        <div style="font-size:.78rem;margin-top:8px;color:#a0b0c0">Valid for this ride only</div>
+      </div>
+      <button class="btn btn-secondary" onclick="closeModal()">Close</button>
+    `);
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  SOS Modal
+// ═══════════════════════════════════════════════════════════════════
+async function showSos(bookingId) {
+  const contacts = await api('GET', '/sos/contacts').catch(() => ({
+    emergency_contacts: [
+      { label:'Police', number:'100' },
+      { label:'Ambulance', number:'108' },
+      { label:'Women Helpline', number:'1091' },
+    ]
+  }));
+  openModal(`
+    <div class="modal-handle"></div>
+    <div style="text-align:center;margin-bottom:16px">
+      <button class="sos-btn" onclick="toast('🆘 SOS alert sent to emergency contacts!','error')">🆘<br>SOS</button>
+      <div style="font-size:.82rem;color:var(--muted);margin-top:8px">Press to send emergency alert</div>
+    </div>
+    <div class="section-header">Emergency Contacts</div>
+    ${contacts.emergency_contacts.map(c => `
+      <div class="contact-card">
+        <div>
+          <div style="font-weight:700">${c.label}</div>
+          <div style="font-size:.85rem;color:var(--muted)">${c.number}</div>
+        </div>
+        <button class="btn btn-sm btn-danger" style="width:auto" onclick="toast('📞 Calling ${c.label}…','error')">📞 Call</button>
+      </div>`).join('')}
+    <div style="font-size:.8rem;color:var(--muted);margin-top:12px;text-align:center">${contacts.share_location_tip||''}</div>
+    <button class="btn btn-secondary" style="margin-top:16px" onclick="closeModal()">Close</button>
+  `);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Rating Modal
+// ═══════════════════════════════════════════════════════════════════
+let selectedStars = 0;
+
+function showRateModal(bookingId, ratedProfileId) {
+  selectedStars = 0;
+  openModal(`
+    <div class="modal-handle"></div>
+    <h3 style="text-align:center;margin-bottom:4px">Rate this ride</h3>
+    <p style="text-align:center;color:var(--muted);font-size:.88rem;margin-bottom:20px">How was your experience?</p>
+    <div class="stars" id="star-row" style="justify-content:center;margin-bottom:16px">
+      ${[1,2,3,4,5].map(i=>`<span class="star empty" onclick="selectStar(${i})">★</span>`).join('')}
+    </div>
+    <div class="form-group"><label>Comment (optional)</label>
+      <input id="rate-comment" placeholder="Smooth ride, punctual…"/>
+    </div>
+    <button class="btn btn-primary" onclick="submitRating(${bookingId},${ratedProfileId})">Submit Rating</button>
+  `);
+}
+
+function selectStar(n) {
+  selectedStars = n;
+  document.querySelectorAll('#star-row .star').forEach((s,i) => {
+    s.classList.toggle('filled', i < n);
+    s.classList.toggle('empty', i >= n);
+  });
+}
+
+async function submitRating(bookingId, ratedProfileId) {
+  if (!selectedStars) return toast('Select a star rating', 'error');
+  const comment = document.getElementById('rate-comment').value.trim();
+  try {
+    await api('POST', '/ratings', {
+      booking_id: bookingId, rated_profile_id: ratedProfileId,
+      stars: selectedStars, comment: comment || null,
+    });
+    closeModal();
+    toast('⭐ Rating submitted!', 'success');
+    myProfile = await api('GET', '/profile/me');
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Group Booking Modal
+// ═══════════════════════════════════════════════════════════════════
+function showGroupBooking() {
+  const opts = Object.keys(DEMO_LOCS).map(k => `<option>${k}</option>`).join('');
+  const now = new Date(); now.setHours(now.getHours()+1);
+  const isoLocal = new Date(now.getTime() - now.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  openModal(`
+    <div class="modal-handle"></div>
+    <h3 style="margin-bottom:4px">👥 Group Booking</h3>
+    <p style="color:var(--muted);font-size:.88rem;margin-bottom:16px">Book multiple seats for your team</p>
+    <div class="form-group"><label>From</label><select id="gb-from"><option value="">Select pickup…</option>${opts}</select></div>
+    <div class="form-group"><label>To</label><select id="gb-to"><option value="">Select destination…</option>${opts}</select></div>
+    <div style="display:flex;gap:10px">
+      <div class="form-group" style="flex:2"><label>Date &amp; Time</label>
+        <input id="gb-time" type="datetime-local" value="${isoLocal}"/>
+      </div>
+      <div class="form-group" style="flex:1"><label>Seats</label>
+        <select id="gb-seats">${[2,3,4,5,6].map(i=>`<option>${i}</option>`).join('')}</select>
+      </div>
+    </div>
+    <div class="form-group"><label>Group Note</label>
+      <input id="gb-note" placeholder="e.g. Office team, 3 people from same gate"/>
+    </div>
+    <button class="btn btn-primary" onclick="doGroupSearch()">🔍 Find Rides for Group</button>
+  `);
+}
+
+async function doGroupSearch() {
+  const fromName = document.getElementById('gb-from').value;
+  const toName   = document.getElementById('gb-to').value;
+  const timeVal  = document.getElementById('gb-time').value;
+  const seats    = parseInt(document.getElementById('gb-seats').value);
+  const note     = document.getElementById('gb-note').value;
+  if (!fromName || !toName) return toast('Select both locations', 'error');
+  closeModal();
+  document.getElementById('s-from').value = fromName;
+  document.getElementById('s-to').value = toName;
+  document.getElementById('s-time').value = timeVal;
+  document.getElementById('s-seats').value = seats;
+  showPage('search');
+  setTimeout(() => doSearch(), 300);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Reliability Dashboard
+// ═══════════════════════════════════════════════════════════════════
+function showReliability() {
+  const p = myProfile;
+  const pct = Math.round(p.reliability_score * 100);
+  const circumference = 2 * Math.PI * 54; // r=54
+  const offset = circumference * (1 - p.reliability_score);
+  const grade = pct >= 90 ? '🌟 Excellent' : pct >= 75 ? '👍 Good' : pct >= 60 ? '⚠️ Average' : '❌ Needs improvement';
+  openModal(`
+    <div class="modal-handle"></div>
+    <h3 style="text-align:center;margin-bottom:4px">Reliability Dashboard</h3>
+    <div class="score-ring-wrap">
+      <div class="score-ring">
+        <svg viewBox="0 0 120 120">
+          <circle class="score-ring-track" cx="60" cy="60" r="54"/>
+          <circle class="score-ring-fill" cx="60" cy="60" r="54"
+            style="stroke-dashoffset:${offset};stroke-dasharray:${circumference}"
+            stroke="${pct>=75?'var(--success)':pct>=60?'var(--warning)':'var(--error)'}"/>
+        </svg>
+        <div class="score-ring-label">
+          <div class="score-ring-pct">${pct}%</div>
+          <div class="score-ring-sub">Score</div>
+        </div>
+      </div>
+    </div>
+    <div style="text-align:center;font-weight:700;margin-bottom:16px">${grade}</div>
+    <div class="card" style="background:var(--surface)">
+      <div class="stats-row">
+        <div class="stat-item"><div class="stat-val">${p.total_rides_as_driver}</div><div class="stat-label">As Driver</div></div>
+        <div class="stat-item"><div class="stat-val">${p.total_rides_as_passenger}</div><div class="stat-label">As Pax</div></div>
+        <div class="stat-item"><div class="stat-val">${p.cancelled_rides}</div><div class="stat-label">Cancelled</div></div>
+      </div>
+    </div>
+    <div style="font-size:.82rem;color:var(--muted);background:var(--surface);padding:12px;border-radius:var(--radius);margin-top:12px">
+      <strong>How it's calculated:</strong><br>
+      60% × (1 - cancel rate) + 40% × (avg rating ÷ 5)<br>
+      Cancel rate = ${p.cancelled_rides} / ${Math.max(1, p.total_rides_as_driver + p.total_rides_as_passenger)} rides
+    </div>
+    <button class="btn btn-secondary" style="margin-top:16px" onclick="closeModal()">Close</button>
+  `);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Profile Page
+// ═══════════════════════════════════════════════════════════════════
+async function renderProfile() {
+  const p = myProfile;
+  const el = document.getElementById('page-profile');
+  el.innerHTML = `
+    <div class="profile-header">
+      <div class="profile-big-avatar">${p.name[0].toUpperCase()}</div>
+      <div style="flex:1">
+        <div style="font-size:1.5rem;font-weight:800">${p.name}</div>
+        <div style="color:var(--muted);font-size:.93rem;margin-top:4px">${p.is_driver ? '🚗 Driver & Passenger' : '🧍 Passenger'}</div>
+        ${p.bio ? `<div style="font-size:.88rem;color:var(--muted);margin-top:6px">${p.bio}</div>` : ''}
+      </div>
+      <button class="btn btn-secondary" style="width:auto" onclick="showReliability()">🛡️ Reliability</button>
+    </div>
+    <div class="card" style="margin-bottom:20px">
+      <div class="stats-row">
+        <div class="stat-item"><div class="stat-val">${p.total_rides_as_driver}</div><div class="stat-label">As Driver</div></div>
+        <div class="stat-item"><div class="stat-val">${p.total_rides_as_passenger}</div><div class="stat-label">As Passenger</div></div>
+        <div class="stat-item"><div class="stat-val">⭐ ${p.average_rating.toFixed(1)}</div><div class="stat-label">Avg Rating</div></div>
+        <div class="stat-item"><div class="stat-val">${(p.reliability_score*100).toFixed(0)}%</div><div class="stat-label">Reliability</div></div>
+        <div class="stat-item"><div class="stat-val">${p.cancelled_rides}</div><div class="stat-label">Cancelled</div></div>
+      </div>
+    </div>
+    <div class="two-col" style="align-items:start">
+      <div class="card">
+        <div style="font-size:1rem;font-weight:700;margin-bottom:16px">Edit Profile</div>
+        <div class="form-group"><label>Display Name</label><input id="p-name" value="${p.name}"/></div>
+        <div class="form-group"><label>Phone</label><input id="p-phone" value="${p.phone||''}" placeholder="+91 98765 43210"/></div>
+        <div class="form-group"><label>Bio</label><textarea id="p-bio" rows="3" placeholder="A little about you…">${p.bio||''}</textarea></div>
+        <div class="toggle-row">
+          <span class="toggle-label">🚗 Driver mode</span>
+          <label class="toggle"><input type="checkbox" id="p-driver" ${p.is_driver?'checked':''}/><span class="toggle-slider"></span></label>
+        </div>
+        <button class="btn btn-primary" style="margin-top:16px" onclick="saveProfile()">Save Changes</button>
+      </div>
+      <div>
+        <div class="card">
+          <div style="font-size:1rem;font-weight:700;margin-bottom:12px">Account</div>
+          <div style="font-size:.88rem;color:var(--muted);margin-bottom:16px">Signed in with your Rydex account. Data resets on server restart (demo mode).</div>
+          <button class="btn btn-danger" onclick="logout()">Sign Out</button>
+        </div>
+        <div class="card" style="background:#EBF4FF;border-color:#BFDBFE">
+          <div style="font-size:.88rem;font-weight:700;color:var(--blue);margin-bottom:8px">🧪 Demo Tips</div>
+          <div style="font-size:.82rem;color:var(--muted);line-height:1.6">
+            1. Load demo rides from Home page<br>
+            2. Search for a ride to see matching<br>
+            3. Enable driver mode to offer rides<br>
+            4. Book → Accept → Complete → Rate
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="text-align:center;color:var(--muted);font-size:.78rem;padding:16px">
+      Rydex Demo · Bangalore · v1.0
+    </div>
+  `;
+}
+async function saveProfile() {
+  const name   = document.getElementById('p-name').value.trim();
+  const phone  = document.getElementById('p-phone').value.trim();
+  const bio    = document.getElementById('p-bio').value.trim();
+  const driver = document.getElementById('p-driver').checked;
+  if (!name) return toast('Name is required', 'error');
+  try {
+    myProfile = await api('PATCH', '/profile/me', {
+      name, phone: phone||null, is_driver: driver, bio: bio||null,
+    });
+    toast('Profile saved!', 'success');
+    const initial = name[0].toUpperCase();
+    document.getElementById('sidebar-avatar').textContent = initial;
+    if (document.getElementById('mobile-avatar')) document.getElementById('mobile-avatar').textContent = initial;
+    document.getElementById('sidebar-name').textContent = name;
+    document.getElementById('sidebar-role').textContent = driver ? '🚗 Driver & Passenger' : '🧍 Passenger';
+    renderProfile();
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Modal
+// ═══════════════════════════════════════════════════════════════════
+function openModal(html) {
+  const c = document.getElementById('modal-container');
+  c.innerHTML = `
+    <div class="modal-backdrop" onclick="closeModal()">
+      <div class="modal-sheet" onclick="event.stopPropagation()">
+        ${html}
+      </div>
+    </div>`;
+}
+
+function closeModal() {
+  document.getElementById('modal-container').innerHTML = '';
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Boot
+// ═══════════════════════════════════════════════════════════════════
+(async function boot() {
+  if (!token) return;
+  try {
+    myProfile = await api('GET', '/profile/me');
+    enterApp();
+  } catch(e) {
+    token = null;
+    localStorage.removeItem('rydex_token');
+  }
+})();
+</script>
+</body>
+</html>
