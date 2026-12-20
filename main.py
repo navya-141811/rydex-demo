@@ -603,13 +603,6 @@ app.add_middleware(
 def on_startup():
     SQLModel.metadata.create_all(engine)
     _migrate_db()
-    try:
-        with Session(engine) as db:
-            if db.exec(select(User)).first() is None:
-                _seed_scenario(db)
-                _seed_demo(db)
-    except Exception:
-        pass
 
 
 def _migrate_db():
@@ -2311,25 +2304,21 @@ def _seed_scenario(db: Session):
 def _bootstrap():
     SQLModel.metadata.create_all(engine)
     _migrate_db()
-    try:
-        with Session(engine) as db:
-            # Only seed if the DB is completely empty — never re-seed on cold starts
-            existing = db.exec(select(User)).first()
-            if existing is None:
-                _seed_scenario(db)
-                _seed_demo(db)
-    except Exception as exc:
-        print(f"Bootstrap warning: {exc}")
 
 _bootstrap()
 
 
+@app.post("/demo/wipe")
+def demo_wipe(db: Session = Depends(get_db)):
+    """Drop all tables and recreate them — completely clean slate."""
+    SQLModel.metadata.drop_all(engine)
+    SQLModel.metadata.create_all(engine)
+    return {"wiped": True}
+
+
 @app.post("/demo/reset")
 def demo_reset(db: Session = Depends(get_db)):
-    """
-    Cancels all non-completed bookings and restores seat counts.
-    Use before each demo run to get a clean slate.
-    """
+    """Cancel all active bookings and restore seat counts."""
     bookings = db.exec(
         select(Booking).where(Booking.status.notin_(["completed", "cancelled", "rejected"]))
     ).all()
@@ -2341,7 +2330,6 @@ def demo_reset(db: Session = Depends(get_db)):
         b.status = "cancelled"
         db.add(b)
     db.commit()
-    # Reset all active rides to full seats
     rides = db.exec(select(Ride).where(Ride.status == "active")).all()
     for r in rides:
         r.seats_available = r.total_seats
