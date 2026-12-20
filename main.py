@@ -602,14 +602,11 @@ app.add_middleware(
 @app.on_event("startup")
 def on_startup():
     SQLModel.metadata.create_all(engine)
-    # Add new columns to existing tables if they don't exist (SQLite migration)
     _migrate_db()
-    # Self-heal demo accounts/routes on every startup (safe/idempotent) so
-    # Railway's persisted DB still gets the Hyderabad demo ride + test users.
     try:
         with Session(engine) as db:
-            _seed_scenario(db)
             if db.exec(select(User)).first() is None:
+                _seed_scenario(db)
                 _seed_demo(db)
     except Exception:
         pass
@@ -2363,8 +2360,10 @@ def _bootstrap():
     _migrate_db()
     try:
         with Session(engine) as db:
-            _seed_scenario(db)
-            if db.exec(select(User)).first() is None:
+            # Only seed if the DB is completely empty — never re-seed on cold starts
+            existing = db.exec(select(User)).first()
+            if existing is None:
+                _seed_scenario(db)
                 _seed_demo(db)
     except Exception as exc:
         print(f"Bootstrap warning: {exc}")
