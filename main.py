@@ -2161,27 +2161,12 @@ def _seed_scenario(db: Session):
             Booking.status.notin_(["cancelled", "rejected"]),
         )
     ).first()
-    if not sneha_booking:
-        otp_s = _gen_otp()
-        # Fare: base + toll share (20/3 ≈ 7) = ~69
-        fare_s = round(62 + toll / ride.total_seats, 2)
-        sneha_booking = Booking(
-            ride_id=ride.id,
-            passenger_profile_id=sneha.id,
-            seats_requested=1,
-            pickup_address="Madhapur", pickup_lat=17.4483, pickup_lng=78.3915,
-            drop_address="Gachibowli", drop_lat=17.4401, drop_lng=78.3489,
-            status="accepted",
-            fare_amount=fare_s,
-            fare_breakdown=f"Fuel share (1×₹62): ₹62 | Toll share: ₹{toll/ride.total_seats:.0f} | Total: ₹{fare_s:.0f}",
-            match_score=0.87, otp=otp_s,
-            created_at=now.replace(tzinfo=None),
-            updated_at=now.replace(tzinfo=None),
-        )
+    if sneha_booking:
+        sneha_booking.status = "cancelled"
         db.add(sneha_booking)
-        ride.seats_available = max(0, ride.seats_available - 1)
+        ride.seats_available = min(ride.total_seats, ride.seats_available + sneha_booking.seats_requested)
         db.add(ride)
-        db.commit(); db.refresh(sneha_booking)
+        db.commit()
 
     meera_booking = db.exec(
         select(Booking).where(
@@ -2190,26 +2175,26 @@ def _seed_scenario(db: Session):
             Booking.status.notin_(["cancelled", "rejected"]),
         )
     ).first()
-    if not meera_booking:
-        otp_m = _gen_otp()
-        fare_m = round(62 + toll / ride.total_seats, 2)
-        meera_booking = Booking(
-            ride_id=ride.id,
-            passenger_profile_id=meera.id,
-            seats_requested=1,
-            pickup_address="Kondapur", pickup_lat=17.4615, pickup_lng=78.3673,
-            drop_address="Gachibowli",  drop_lat=17.4401,  drop_lng=78.3489,
-            status="merge_request",
-            fare_amount=fare_m,
-            fare_breakdown=f"Fuel share (1×₹62): ₹62 | Toll share: ₹{toll/ride.total_seats:.0f} | Total: ₹{fare_m:.0f}",
-            match_score=0.72, otp=otp_m,
-            created_at=now.replace(tzinfo=None),
-            updated_at=now.replace(tzinfo=None),
-        )
+    if meera_booking:
+        meera_booking.status = "cancelled"
         db.add(meera_booking)
-        ride.seats_available = max(0, ride.seats_available - 1)
+        ride.seats_available = min(ride.total_seats, ride.seats_available + meera_booking.seats_requested)
         db.add(ride)
-        db.commit(); db.refresh(meera_booking)
+        db.commit()
+
+    riya_live = db.exec(
+        select(Booking).where(
+            Booking.ride_id == ride.id,
+            Booking.passenger_profile_id == riya.id,
+            Booking.status.notin_(["cancelled", "rejected"]),
+        )
+    ).first()
+    if riya_live:
+        riya_live.status = "cancelled"
+        db.add(riya_live)
+        ride.seats_available = min(ride.total_seats, ride.seats_available + riya_live.seats_requested)
+        db.add(ride)
+        db.commit()
 
     # ── Riya's ride history: recurring Home ↔ College commute ──────────────
     HOME = ("Home", 17.4401, 78.3489)
@@ -2289,41 +2274,9 @@ def _seed_scenario(db: Session):
     _history_booking(college_to_home, 6)            # today evening
     db.commit()
 
-    # One live accepted booking for Riya so OTP/vehicle details are visible
-    riya_live = db.exec(
-        select(Booking).where(
-            Booking.ride_id == ride.id,
-            Booking.passenger_profile_id == riya.id,
-            Booking.status.notin_(["cancelled", "rejected"]),
-        )
-    ).first()
-    if not riya_live:
-        db.add(
-            Booking(
-                ride_id=ride.id,
-                passenger_profile_id=riya.id,
-                seats_requested=1,
-                pickup_address="Home", pickup_lat=HOME[1], pickup_lng=HOME[2],
-                drop_address="College", drop_lat=COLLEGE[1], drop_lng=COLLEGE[2],
-                status="accepted",
-                fare_amount=round(62 + toll / ride.total_seats, 2),
-                fare_breakdown=(
-                    f"Fuel share (1×₹62): ₹62 | Toll share: ₹{toll/ride.total_seats:.0f}"
-                    f" | Total: ₹{62 + toll/ride.total_seats:.0f}"
-                ),
-                match_score=0.91,
-                otp=_gen_otp(),
-                created_at=now.replace(tzinfo=None),
-                updated_at=now.replace(tzinfo=None),
-            )
-        )
-        ride.seats_available = max(0, ride.seats_available - 1)
-        db.add(ride)
-        db.commit()
-
-    # Keep demo ride bookable for live testing/merge flow.
-    ride.seats_available = max(ride.seats_available or 0, 2)
-    ride.total_seats = max(ride.total_seats or 3, ride.seats_available + 1)
+    # Keep demo ride bookable: ensure enough seats for live testing
+    ride.seats_available = max(ride.seats_available or 0, 3)
+    ride.total_seats = max(ride.total_seats or 3, 3)
     db.add(ride)
     db.commit()
     db.refresh(ride)
@@ -2369,6 +2322,32 @@ def _bootstrap():
         print(f"Bootstrap warning: {exc}")
 
 _bootstrap()
+
+
+@app.post("/demo/reset")
+def demo_reset(db: Session = Depends(get_db)):
+    """
+    Cancels all non-completed bookings and restores seat counts.
+    Use before each demo run to get a clean slate.
+    """
+    bookings = db.exec(
+        select(Booking).where(Booking.status.notin_(["completed", "cancelled", "rejected"]))
+    ).all()
+    for b in bookings:
+        ride = db.get(Ride, b.ride_id)
+        if ride:
+            ride.seats_available = min(ride.total_seats, ride.seats_available + b.seats_requested)
+            db.add(ride)
+        b.status = "cancelled"
+        db.add(b)
+    db.commit()
+    # Reset all active rides to full seats
+    rides = db.exec(select(Ride).where(Ride.status == "active")).all()
+    for r in rides:
+        r.seats_available = r.total_seats
+        db.add(r)
+    db.commit()
+    return {"reset": True, "bookings_cleared": len(bookings)}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
