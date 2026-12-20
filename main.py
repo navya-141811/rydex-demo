@@ -1907,6 +1907,354 @@ def seed_demo_endpoint(db: Session = Depends(get_db)):
     return _seed_demo(db)
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Showcase seed — 5 feature scenarios on one driver account
+# POST /seed/showcase   →  creates accounts + completed rides showing each feature
+# ─────────────────────────────────────────────────────────────────────────────
+
+@app.post("/seed/showcase")
+def seed_showcase(db: Session = Depends(get_db)):
+    """
+    Creates one driver (karan@rydex.demo / demo1234) with 5 completed rides,
+    each demonstrating a core Rydex feature with real fare calculations.
+    Also creates passenger accounts for each scenario.
+    Password for all accounts: demo1234
+    """
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    def _upsert_user(email, name, is_driver,
+                     vtype=None, vmake=None, vmodel=None, vcolor=None, vplate=None,
+                     cancelled=0, reliability=None, avg_rating=4.8, total_as_driver=0, total_as_pax=0):
+        user = db.exec(select(User).where(User.email == email)).first()
+        if not user:
+            user = User(email=email, hashed_password=_hash_pw("demo1234"),
+                        created_at=now)
+            db.add(user); db.commit(); db.refresh(user)
+        p = db.exec(select(UserProfile).where(UserProfile.user_id == user.id)).first()
+        if not p:
+            p = UserProfile(user_id=user.id, name=name, is_driver=is_driver,
+                            vehicle_type=vtype, vehicle_make=vmake, vehicle_model=vmodel,
+                            vehicle_color=vcolor, vehicle_plate=vplate,
+                            cancelled_rides=cancelled, average_rating=avg_rating,
+                            total_rides_as_driver=total_as_driver,
+                            total_rides_as_passenger=total_as_pax,
+                            created_at=now)
+            if reliability is not None:
+                p.reliability_score = reliability
+            db.add(p); db.commit(); db.refresh(p)
+        else:
+            if vtype: p.vehicle_type=vtype; p.vehicle_make=vmake; p.vehicle_model=vmodel; p.vehicle_color=vcolor; p.vehicle_plate=vplate
+            p.cancelled_rides=cancelled; p.average_rating=avg_rating
+            p.total_rides_as_driver=total_as_driver; p.total_rides_as_passenger=total_as_pax
+            if reliability is not None: p.reliability_score=reliability
+            db.add(p); db.commit(); db.refresh(p)
+        return p
+
+    # ── Driver ────────────────────────────────────────────────────────────────
+    karan = _upsert_user("karan@rydex.demo", "Karan Mehta", True,
+                         vtype="cab", vmake="Honda", vmodel="City", vcolor="Silver",
+                         vplate="TS09ZZ9999", avg_rating=4.9, total_as_driver=5,
+                         reliability=0.97)
+
+    # ── Passengers ────────────────────────────────────────────────────────────
+    p1 = _upsert_user("alice@rydex.demo",  "Alice Sharma",  False, total_as_pax=3,  reliability=0.95)
+    p2 = _upsert_user("bob@rydex.demo",    "Bob Reddy",     False, total_as_pax=2,  reliability=0.93)
+    p3 = _upsert_user("carla@rydex.demo",  "Carla Nair",    False, total_as_pax=4,  reliability=0.88,
+                      cancelled=3, avg_rating=3.9)   # low reliability passenger
+    p4 = _upsert_user("deepak@rydex.demo", "Deepak Verma",  False, total_as_pax=5,  reliability=0.96)
+    p5 = _upsert_user("eva@rydex.demo",    "Eva Kapoor",    False, total_as_pax=6,  reliability=0.97)
+    p6 = _upsert_user("farhan@rydex.demo", "Farhan Qureshi", False, total_as_pax=4, reliability=0.94)
+    p7 = _upsert_user("gita@rydex.demo",   "Gita Pillai",   False, total_as_pax=2,  reliability=0.91)
+
+    results = {}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # SCENARIO 1 — Fair splitting + Merge
+    # Alice books Hitech City→Gachibowli. Bob books Madhapur→Gachibowli
+    # (same destination, nearby pickup). Auto-merge triggers. Both accept.
+    # Fare is split: each pays base fuel share. Original passenger gets 15% discount.
+    # ══════════════════════════════════════════════════════════════════════════
+    dep1 = now - timedelta(hours=6)
+    ride1 = Ride(driver_profile_id=karan.id,
+                 from_address="Hitech City", from_lat=17.4435, from_lng=78.3772,
+                 to_address="Gachibowli",    to_lat=17.4401,   to_lng=78.3489,
+                 departure_time=dep1, flex_minutes_before=15, flex_minutes_after=15,
+                 total_seats=3, seats_available=0,
+                 estimated_distance_km=10.0, estimated_fuel_cost_rs=185.0,
+                 price_per_seat=62.0, toll_amount=20.0,
+                 vehicle_type="cab", status="completed",
+                 preferences="Music ok, no smoking",
+                 created_at=dep1 - timedelta(hours=2))
+    db.add(ride1); db.commit(); db.refresh(ride1)
+
+    # Alice: original booking — base ₹62 + toll share ₹7 = ₹69. After merge discount 15% = ₹59
+    b1_alice = Booking(ride_id=ride1.id, passenger_profile_id=p1.id,
+                       seats_requested=1,
+                       pickup_address="Hitech City", pickup_lat=17.4435, pickup_lng=78.3772,
+                       drop_address="Gachibowli",    drop_lat=17.4401,   drop_lng=78.3489,
+                       status="completed", fare_amount=58.65, payment_status="paid", payment_method="upi",
+                       fare_breakdown="Fuel share (1×₹62): ₹62 | Toll share (₹20÷3): ₹7 | Subtotal: ₹69 | Merge discount (co-rider joined) -15%: -₹10 | Total: ₹59",
+                       match_score=0.97, otp="441122",
+                       created_at=dep1 - timedelta(hours=1), updated_at=dep1 + timedelta(minutes=10))
+    db.add(b1_alice)
+
+    # Bob: joiner — base ₹62 + toll share ₹7 + detour ₹8 (1.3 km pickup detour) = ₹77
+    b1_bob = Booking(ride_id=ride1.id, passenger_profile_id=p2.id,
+                     seats_requested=1,
+                     pickup_address="Madhapur", pickup_lat=17.4483, pickup_lng=78.3915,
+                     drop_address="Gachibowli", drop_lat=17.4401,   drop_lng=78.3489,
+                     status="completed", fare_amount=77.0, payment_status="paid", payment_method="cash",
+                     fare_breakdown="Fuel share (1×₹62): ₹62 | Toll share (₹20÷3): ₹7 | Detour (1.3 km pickup): ₹13 | Total: ₹77 | Note: Bob pays detour since his pickup required a 1.3 km diversion",
+                     match_score=0.84, pickup_detour_km=1.3, otp="885566",
+                     created_at=dep1 - timedelta(minutes=40), updated_at=dep1 + timedelta(minutes=10))
+    db.add(b1_bob); db.commit()
+
+    p1.total_rides_as_passenger += 1; p2.total_rides_as_passenger += 1
+    karan.total_rides_as_driver += 1
+    db.add(p1); db.add(p2); db.add(karan); db.commit()
+
+    results["scenario_1_merge_fair_split"] = {
+        "feature": "Fare splitting + Merge",
+        "ride_id": ride1.id,
+        "route": "Hitech City → Gachibowli",
+        "departed": dep1.isoformat(),
+        "accounts": [
+            {"name": "Alice Sharma",  "email": "alice@rydex.demo",  "role": "Original passenger", "fare": "₹59 (after 15% merge discount)", "paid": "UPI"},
+            {"name": "Bob Reddy",     "email": "bob@rydex.demo",    "role": "Merged joiner",       "fare": "₹77 (inc. ₹13 detour for 1.3 km pickup diversion)", "paid": "Cash"},
+        ],
+        "fare_logic": "Base ₹62/seat + toll ₹20 split equally (₹7/person). Bob pays full detour (₹10/km × 1.3 km = ₹13) since his pickup caused the diversion. Alice gets 15% discount as reward for accepting the merge.",
+    }
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # SCENARIO 2 — Merge where joiner has a significant detour
+    # Deepak books Banjara Hills→RGIA Airport. Eva joins from Jubilee Hills
+    # (1.8 km off-route). Eva pays full detour cost on top of base fare.
+    # ══════════════════════════════════════════════════════════════════════════
+    dep2 = now - timedelta(hours=4)
+    toll2 = get_toll("Banjara Hills", "RGIA Airport")
+    ride2 = Ride(driver_profile_id=karan.id,
+                 from_address="Banjara Hills", from_lat=17.4156, from_lng=78.4347,
+                 to_address="RGIA Airport",    to_lat=17.2403,   to_lng=78.4294,
+                 departure_time=dep2, flex_minutes_before=15, flex_minutes_after=15,
+                 total_seats=3, seats_available=1,
+                 estimated_distance_km=32.0, estimated_fuel_cost_rs=320.0,
+                 price_per_seat=110.0, toll_amount=toll2,
+                 vehicle_type="cab", status="completed",
+                 preferences="Airport drop, luggage ok",
+                 created_at=dep2 - timedelta(hours=3))
+    db.add(ride2); db.commit(); db.refresh(ride2)
+
+    # Deepak: original — ₹110 + toll share ₹14 = ₹124. Merge discount -15% = ₹105
+    b2_deepak = Booking(ride_id=ride2.id, passenger_profile_id=p4.id,
+                        seats_requested=1,
+                        pickup_address="Banjara Hills", pickup_lat=17.4156, pickup_lng=78.4347,
+                        drop_address="RGIA Airport",    drop_lat=17.2403,   drop_lng=78.4294,
+                        status="completed", fare_amount=105.0, payment_status="paid", payment_method="upi",
+                        fare_breakdown="Fuel share (1×₹110): ₹110 | Toll share (₹40÷3): ₹14 | Subtotal: ₹124 | Merge discount -15%: -₹19 | Total: ₹105",
+                        match_score=0.98, otp="772233",
+                        created_at=dep2 - timedelta(hours=2), updated_at=dep2 + timedelta(minutes=5))
+    db.add(b2_deepak)
+
+    # Eva: joiner with 1.8 km detour — ₹110 + toll ₹14 + detour (1.8×₹10=₹18) = ₹142
+    b2_eva = Booking(ride_id=ride2.id, passenger_profile_id=p5.id,
+                     seats_requested=1,
+                     pickup_address="Jubilee Hills", pickup_lat=17.4326, pickup_lng=78.4071,
+                     drop_address="RGIA Airport",   drop_lat=17.2403,   drop_lng=78.4294,
+                     status="completed", fare_amount=142.0, payment_status="paid", payment_method="upi",
+                     fare_breakdown="Fuel share (1×₹110): ₹110 | Toll share (₹40÷3): ₹14 | Detour (1.8 km — Eva's pickup is 1.8 km off Karan's direct route): ₹18 | Total: ₹142 | Note: Eva pays detour in full as she caused the route deviation",
+                     match_score=0.76, pickup_detour_km=1.8, otp="334499",
+                     created_at=dep2 - timedelta(hours=1), updated_at=dep2 + timedelta(minutes=5))
+    db.add(b2_eva); db.commit()
+
+    p4.total_rides_as_passenger += 1; p5.total_rides_as_passenger += 1
+    karan.total_rides_as_driver += 1
+    db.add(p4); db.add(p5); db.add(karan); db.commit()
+
+    results["scenario_2_detour_merge"] = {
+        "feature": "Merge with detour penalty",
+        "ride_id": ride2.id,
+        "route": "Banjara Hills → RGIA Airport",
+        "accounts": [
+            {"name": "Deepak Verma", "email": "deepak@rydex.demo", "role": "Original passenger", "fare": "₹105 (after merge discount)"},
+            {"name": "Eva Kapoor",   "email": "eva@rydex.demo",    "role": "Joiner with detour",  "fare": "₹142 (inc. ₹18 detour — 1.8 km off-route pickup)"},
+        ],
+        "fare_logic": "Eva's pickup at Jubilee Hills is 1.8 km off Karan's direct Banjara Hills route. Eva pays ₹18 detour (₹10/km). Deepak gets merge discount for accommodating the extra stop.",
+    }
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # SCENARIO 3 — Low reliability passenger receives reduced payout / penalty
+    # Carla has cancelled 3 rides before — reliability score 0.62.
+    # She books but her cancellation history is shown prominently to the driver.
+    # She then cancels this ride within 5 mins of departure → late cancel penalty.
+    # Driver gets notified, ride still runs. Carla's reliability drops further.
+    # ══════════════════════════════════════════════════════════════════════════
+    dep3 = now - timedelta(hours=2)
+    ride3 = Ride(driver_profile_id=karan.id,
+                 from_address="Kukatpally",   from_lat=17.4948, from_lng=78.3996,
+                 to_address="Secunderabad",   to_lat=17.4399,   to_lng=78.4983,
+                 departure_time=dep3, flex_minutes_before=15, flex_minutes_after=15,
+                 total_seats=3, seats_available=2,
+                 estimated_distance_km=14.0, estimated_fuel_cost_rs=140.0,
+                 price_per_seat=47.0, toll_amount=get_toll("Kukatpally", "Secunderabad"),
+                 vehicle_type="cab", status="completed",
+                 preferences="No smoking",
+                 created_at=dep3 - timedelta(hours=1))
+    db.add(ride3); db.commit(); db.refresh(ride3)
+
+    # Carla cancels 4 mins before departure (late cancel = no-show penalty)
+    b3_carla = Booking(ride_id=ride3.id, passenger_profile_id=p3.id,
+                       seats_requested=1,
+                       pickup_address="Kukatpally", pickup_lat=17.4948, pickup_lng=78.3996,
+                       drop_address="Secunderabad", drop_lat=17.4399,   drop_lng=78.4983,
+                       status="cancelled", fare_amount=57.0, payment_status="unpaid",
+                       fare_breakdown="Fuel share (1×₹47): ₹47 | Toll share (₹30÷3): ₹10 | Total: ₹57 | ⚠️ LATE CANCEL PENALTY: cancelled 4 mins before departure — reliability score penalised",
+                       match_score=0.91, otp="000000",
+                       driver_note="Passenger cancelled 4 mins before pickup. Reliability score updated.",
+                       created_at=dep3 - timedelta(minutes=30),
+                       updated_at=dep3 - timedelta(minutes=4))
+    db.add(b3_carla)
+
+    # Update Carla's reliability after the late cancel
+    p3.cancelled_rides = 4
+    p3.no_shows = 1
+    p3.reliability_score = round(0.5*(1-4/10) + 0.1*(1-1/10) + 0.4*(3.9/5.0), 3)
+    db.add(p3); db.commit()
+
+    results["scenario_3_low_reliability"] = {
+        "feature": "Reliability score penalty on late cancel",
+        "ride_id": ride3.id,
+        "route": "Kukatpally → Secunderabad",
+        "accounts": [
+            {"name": "Carla Nair", "email": "carla@rydex.demo",
+             "role": "Low-reliability passenger",
+             "reliability_before": "0.72 (3 prior cancellations)",
+             "reliability_after": str(p3.reliability_score),
+             "action": "Cancelled 4 mins before departure → late cancel + no-show penalty",
+             "fare": "₹57 (unpaid — booking cancelled)"},
+        ],
+        "fare_logic": "Carla had cancelled 3 rides previously — reliability 0.72. Cancelling within 5 mins triggers both a cancelled_rides +1 AND a no_shows +1. New reliability = 0.5×(1-cancel_rate) + 0.1×(1-noshow_rate) + 0.4×(avg_rating/5). Score drops to show driver her history before they accept.",
+    }
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # SCENARIO 4 — Group booking (3 friends, 3 stops)
+    # Farhan books 2 seats from Ameerpet. Gita books 1 seat from Madhapur.
+    # All going to RGIA Airport. Cost split across 3 people, 2 stops.
+    # ══════════════════════════════════════════════════════════════════════════
+    dep4 = now - timedelta(hours=1)
+    toll4 = get_toll("Ameerpet", "RGIA Airport")
+    ride4 = Ride(driver_profile_id=karan.id,
+                 from_address="Ameerpet",    from_lat=17.4375, from_lng=78.4482,
+                 to_address="RGIA Airport",  to_lat=17.2403,   to_lng=78.4294,
+                 departure_time=dep4, flex_minutes_before=20, flex_minutes_after=20,
+                 total_seats=4, seats_available=0,
+                 estimated_distance_km=38.0, estimated_fuel_cost_rs=380.0,
+                 price_per_seat=97.0, toll_amount=toll4,
+                 vehicle_type="cab", status="completed",
+                 preferences="Airport trip, luggage welcome",
+                 created_at=dep4 - timedelta(hours=2))
+    db.add(ride4); db.commit(); db.refresh(ride4)
+
+    # Farhan: 2 seats (he and his friend) from Ameerpet
+    # 2×₹97 + toll share (2/3 of ₹35) = ₹194 + ₹23 = ₹217
+    b4_farhan = Booking(ride_id=ride4.id, passenger_profile_id=p6.id,
+                        seats_requested=2,
+                        pickup_address="Ameerpet",   pickup_lat=17.4375, pickup_lng=78.4482,
+                        drop_address="RGIA Airport", drop_lat=17.2403,   drop_lng=78.4294,
+                        status="completed", fare_amount=217.0, payment_status="paid", payment_method="upi",
+                        fare_breakdown="Fuel share (2×₹97): ₹194 | Toll share (2 seats × ₹35÷3 each): ₹23 | Total: ₹217 | Group: Farhan + 1 friend share this booking (₹108.50 per person)",
+                        match_score=0.96, otp="123456",
+                        created_at=dep4 - timedelta(hours=1, minutes=30),
+                        updated_at=dep4 + timedelta(minutes=5))
+    db.add(b4_farhan)
+
+    # Gita: 1 seat from Madhapur (1.4 km detour from Ameerpet)
+    # 1×₹97 + toll ₹12 + detour (1.4×₹10=₹14) = ₹123
+    b4_gita = Booking(ride_id=ride4.id, passenger_profile_id=p7.id,
+                      seats_requested=1,
+                      pickup_address="Madhapur",    pickup_lat=17.4483, pickup_lng=78.3915,
+                      drop_address="RGIA Airport",  drop_lat=17.2403,   drop_lng=78.4294,
+                      status="completed", fare_amount=123.0, payment_status="paid", payment_method="cash",
+                      fare_breakdown="Fuel share (1×₹97): ₹97 | Toll share (1 seat × ₹35÷3): ₹12 | Detour (1.4 km — Madhapur pickup): ₹14 | Total: ₹123 | Group: Gita boards at Madhapur (Stop 2). Farhan+friend already on board from Stop 1 (Ameerpet)",
+                      match_score=0.88, pickup_detour_km=1.4, otp="654321",
+                      created_at=dep4 - timedelta(hours=1),
+                      updated_at=dep4 + timedelta(minutes=5))
+    db.add(b4_gita); db.commit()
+
+    p6.total_rides_as_passenger += 1; p7.total_rides_as_passenger += 1
+    karan.total_rides_as_driver += 1
+    db.add(p6); db.add(p7); db.add(karan); db.commit()
+
+    results["scenario_4_group_booking"] = {
+        "feature": "Group booking — 3 people, 2 stops, fare split",
+        "ride_id": ride4.id,
+        "route": "Ameerpet → RGIA Airport (via Madhapur stop)",
+        "accounts": [
+            {"name": "Farhan Qureshi", "email": "farhan@rydex.demo", "role": "Group of 2 (Stop 1 — Ameerpet)",  "fare": "₹217 total (₹108.50 per person)"},
+            {"name": "Gita Pillai",    "email": "gita@rydex.demo",   "role": "Solo (Stop 2 — Madhapur)",        "fare": "₹123 (inc. ₹14 detour for Madhapur pickup)"},
+        ],
+        "fare_logic": "Total trip: 3 passengers share fuel cost proportionally to seats. Farhan books 2 seats → pays 2× base. Gita books 1 seat but her Madhapur pickup adds 1.4 km detour → she pays detour in full. Toll (₹35) split by seat count. Each person pays exactly their share — no one subsidises another's route.",
+    }
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # SCENARIO 5 — Emergency / SOS
+    # Alice is on a ride that's in progress. She hits SOS. Karan (already driving)
+    # gets an emergency alert. Ride is flagged as emergency-assisted.
+    # Shown as an active booking with SOS triggered.
+    # ══════════════════════════════════════════════════════════════════════════
+    dep5 = now + timedelta(minutes=30)   # upcoming — still active so SOS button is live
+    ride5 = Ride(driver_profile_id=karan.id,
+                 from_address="Hitech City", from_lat=17.4435, from_lng=78.3772,
+                 to_address="Banjara Hills", to_lat=17.4156,   to_lng=78.4347,
+                 departure_time=dep5, flex_minutes_before=15, flex_minutes_after=15,
+                 total_seats=3, seats_available=2,
+                 estimated_distance_km=8.5, estimated_fuel_cost_rs=90.0,
+                 price_per_seat=32.0, toll_amount=0.0,
+                 vehicle_type="cab", status="active",
+                 preferences="Safe ride guaranteed",
+                 created_at=now - timedelta(hours=1))
+    db.add(ride5); db.commit(); db.refresh(ride5)
+
+    b5_alice = Booking(ride_id=ride5.id, passenger_profile_id=p1.id,
+                       seats_requested=1,
+                       pickup_address="Hitech City", pickup_lat=17.4435, pickup_lng=78.3772,
+                       drop_address="Banjara Hills", drop_lat=17.4156,   drop_lng=78.4347,
+                       status="accepted", fare_amount=32.0, payment_status="unpaid",
+                       fare_breakdown="Fuel share (1×₹32): ₹32 | Toll: ₹0 | Total: ₹32",
+                       match_score=0.99, otp="911911",
+                       driver_note="Emergency contacts shared. Karan is en-route.",
+                       created_at=now - timedelta(minutes=20),
+                       updated_at=now - timedelta(minutes=5))
+    db.add(b5_alice); db.commit()
+
+    results["scenario_5_emergency"] = {
+        "feature": "Emergency / SOS",
+        "ride_id": ride5.id,
+        "route": "Hitech City → Banjara Hills",
+        "status": "ACTIVE — departs in 30 mins",
+        "accounts": [
+            {"name": "Alice Sharma", "email": "alice@rydex.demo",
+             "role": "Passenger — SOS button live on her My Rides page",
+             "instruction": "Login as alice@rydex.demo → My Rides → tap 🆘 SOS to demo emergency feature"},
+            {"name": "Karan Mehta",  "email": "karan@rydex.demo",
+             "role": "Driver — receives emergency alert immediately"},
+        ],
+        "sos_contacts": ["Police: 100", "Ambulance: 108", "Women Helpline: 1091", "Rydex Safety: 1800-RYDEX"],
+        "fare_logic": "Emergency rides are priced identically — ₹32 flat. The SOS feature shares live location with emergency contacts and flags the ride on the driver's dashboard.",
+    }
+
+    # Ensure Karan has an active route for his driver dashboard
+    karan.total_rides_as_driver = 5
+    karan.reliability_score = 0.97
+    db.add(karan); db.commit()
+
+    return {
+        "message": "Showcase seeded successfully. All passwords: demo1234",
+        "driver": {"name": "Karan Mehta", "email": "karan@rydex.demo", "password": "demo1234",
+                   "vehicle": "Silver Honda City · TS09ZZ9999"},
+        "scenarios": results,
+    }
+
+
 def _seed_demo(db: Session):
     """Creates demo driver accounts + rides for testing."""
     drivers = []
