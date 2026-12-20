@@ -187,6 +187,7 @@ textarea{resize:vertical;min-height:80px}
 .badge-completed{background:#DBEAFE;color:#1E40AF}
 .badge-cancelled{background:#F3F4F6;color:#6B7280}
 .badge-merge_request{background:#EDE9FE;color:#5B21B6}
+.badge-merge_confirm{background:#FEF3C7;color:#92400E}
 .badge-active{background:#D1FAE5;color:#065F46}
 
 /* ── SCORE RING ───────────────────────────────────────── */
@@ -2067,22 +2068,32 @@ async function loadMyridesContent() {
       let html = '';
       if (mergeReqs.length) {
         html += `<div class="section-header">Merge Requests (same route)</div>`;
-        html += mergeReqs.map(m => `
+        html += mergeReqs.map(m => {
+          const isJoinerConfirm = m.role === 'joiner';
+          const title = isJoinerConfirm
+            ? `Original passenger accepted — confirm to join`
+            : `${m.requester_profile ? m.requester_profile.name : 'Passenger'} wants to join mid-ride`;
+          const badge = isJoinerConfirm ? 'Confirm merge' : 'Wants to merge';
+          const note = isJoinerConfirm
+            ? 'Both passengers must accept. Confirm to merge into this ride (fare/route shared).'
+            : 'A passenger with the same route wants to join you mid-way. Both must accept to merge.';
+          return `
           <div class="card merge-banner">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
               <div>
-                <div style="font-weight:700">${m.requester_profile ? m.requester_profile.name : 'Passenger'} <span class="chip" style="background:#EDE9FE;color:#5B21B6;font-size:.7rem">Wants to merge</span></div>
+                <div style="font-weight:700">${title} <span class="chip" style="background:#EDE9FE;color:#5B21B6;font-size:.7rem">${badge}</span></div>
                 <div style="font-size:.82rem;color:var(--muted);margin-top:2px">Same route: ${m.booking.pickup_address} → ${m.booking.drop_address}</div>
                 <div style="font-size:.82rem;color:var(--muted)">Ride: ${m.ride ? m.ride.from_address+' → '+m.ride.to_address : ''}</div>
               </div>
               <div style="text-align:right"><div style="font-weight:800;color:var(--blue)">₹${Number(m.booking.fare_amount).toFixed(0)}</div></div>
             </div>
-            <div style="font-size:.8rem;color:var(--muted);background:rgba(255,255,255,.7);border-radius:8px;padding:8px 10px;margin-bottom:10px">Accepting lets them share this ride. You get a 15% fare discount.</div>
+            <div style="font-size:.8rem;color:var(--muted);background:rgba(255,255,255,.7);border-radius:8px;padding:8px 10px;margin-bottom:10px">${note}</div>
             <div style="display:flex;gap:8px">
-              <button class="btn btn-success btn-sm" onclick="respondMerge(${m.booking.id}, true)">Accept merge</button>
-              <button class="btn btn-danger btn-sm" onclick="respondMerge(${m.booking.id}, false)">Decline</button>
+              <button class="btn btn-success btn-sm" onclick="respondMerge(${m.booking.id}, true)">${isJoinerConfirm ? 'Confirm merge' : 'Accept merge'}</button>
+              <button class="btn btn-danger btn-sm" onclick="respondMerge(${m.booking.id}, false)">${isJoinerConfirm ? 'Cancel' : 'Decline'}</button>
             </div>
-          </div>`).join('');
+          </div>`;
+        }).join('');
       }
       html += data.map(item => bookingCardHtml(item.booking, item.ride, item.driver_profile)).join('');
       el.innerHTML = html || `<div class="card" style="text-align:center;color:var(--muted);padding:32px">No bookings yet. Find a ride!</div>`;
@@ -2121,8 +2132,14 @@ async function loadMyridesContent() {
 
 async function respondMerge(bookingId, accept) {
   try {
-    await api('POST', `/bookings/${bookingId}/${accept ? 'merge-accept' : 'merge-reject'}`, {});
-    toast(accept ? 'Merge accepted — fare discount applied' : 'Merge declined', 'success');
+    const res = await api('POST', `/bookings/${bookingId}/${accept ? 'merge-accept' : 'merge-reject'}`, {});
+    if (accept && res && res.status === 'awaiting_joiner_confirmation') {
+      toast('Accepted. Waiting for the other passenger to confirm merge.', 'success');
+    } else if (accept) {
+      toast('Merge confirmed! Both passengers accepted.', 'success');
+    } else {
+      toast('Merge declined/cancelled.', 'success');
+    }
     loadMyridesContent();
   } catch(e) { toast(e.message, 'error'); }
 }
@@ -2190,7 +2207,15 @@ function startPassengerPolling() {
         }
         seenPassengerBookingStatuses[b.id] = b.status;
       });
-      if (hasChange) {
+      // also refresh when merge status changes (merge_request/merge_confirm)
+      let mergeChanged = false;
+      try {
+        const m = await api('GET', '/bookings/merge-requests');
+        const key = JSON.stringify(m.map(x=>x.booking.id+':'+x.booking.status+':'+x.role).sort());
+        if (window._lastMergeKey && window._lastMergeKey !== key) mergeChanged = true;
+        window._lastMergeKey = key;
+      } catch(_) {}
+      if (hasChange || mergeChanged) {
         if (currentPage === 'myrides' && myridesTab === 'bookings') loadMyridesContent();
       }
     } catch(_) {}

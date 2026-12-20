@@ -1366,7 +1366,7 @@ def driver_cancel_booking(
     ride = db.get(Ride, booking.ride_id)
     if not ride or ride.driver_profile_id != profile.id:
         raise HTTPException(status_code=403, detail="Not your ride")
-    if booking.status not in ("pending", "accepted", "merge_request"):
+    if booking.status not in ("pending", "accepted", "merge_request", "merge_confirm"):
         raise HTTPException(status_code=400, detail=f"Cannot cancel booking in {booking.status} state")
 
     # Return seats
@@ -1491,26 +1491,52 @@ def get_merge_requests(
             Booking.status.in_(["accepted", "pending"]),
         )
     ).all()
-    if not my_bookings:
-        return []
+    result = []
 
-    ride_ids = list({b.ride_id for b in my_bookings})
-    merge_reqs = db.exec(
+    # 1) Requests from others that I (existing passenger) must approve
+    if my_bookings:
+        ride_ids = list({b.ride_id for b in my_bookings})
+        merge_reqs = db.exec(
+            select(Booking).where(
+                Booking.ride_id.in_(ride_ids),
+                Booking.status == "merge_request",
+                Booking.passenger_profile_id != profile.id,
+            )
+        ).all()
+        for b in merge_reqs:
+            pax = db.get(UserProfile, b.passenger_profile_id)
+            ride = db.get(Ride, b.ride_id)
+            result.append({
+                "booking": _booking_dict(b),
+                "requester_profile": _profile_dict(pax) if pax else None,
+                "ride": _ride_dict(ride) if ride else None,
+                "role": "original",  # I need to accept/reject
+            })
+
+    # 2) My join requests that original passenger already approved; I must confirm
+    my_confirm = db.exec(
         select(Booking).where(
-            Booking.ride_id.in_(ride_ids),
-            Booking.status == "merge_request",
-            Booking.passenger_profile_id != profile.id,
+            Booking.passenger_profile_id == profile.id,
+            Booking.status == "merge_confirm",
         )
     ).all()
-
-    result = []
-    for b in merge_reqs:
-        pax = db.get(UserProfile, b.passenger_profile_id)
+    for b in my_confirm:
         ride = db.get(Ride, b.ride_id)
+        other = None
+        if ride:
+            other = db.exec(
+                select(Booking).where(
+                    Booking.ride_id == ride.id,
+                    Booking.passenger_profile_id != profile.id,
+                    Booking.status.in_(["accepted", "pending"]),
+                )
+            ).first()
+        other_profile = db.get(UserProfile, other.passenger_profile_id) if other else None
         result.append({
             "booking": _booking_dict(b),
-            "requester_profile": _profile_dict(pax) if pax else None,
+            "requester_profile": _profile_dict(other_profile) if other_profile else _profile_dict(profile),
             "ride": _ride_dict(ride) if ride else None,
+            "role": "joiner",  # I need to confirm final merge
         })
     return result
 
@@ -1522,38 +1548,76 @@ def accept_merge_request(
     db: Session = Depends(get_db),
 ):
     merge_booking = db.get(Booking, booking_id)
-    if not merge_booking or merge_booking.status != "merge_request":
+    if not merge_booking or merge_booking.status not in ("merge_request", "merge_confirm"):
         raise HTTPException(status_code=404, detail="Merge request not found")
 
-    my_booking = db.exec(
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    # Case A: I'm the original passenger approving a joiner's request.
+    if merge_booking.status == "merge_request":
+        my_booking = db.exec(
+            select(Booking).where(
+                Booking.ride_id == merge_booking.ride_id,
+                Booking.passenger_profile_id == profile.id,
+                Booking.status.in_(["accepted", "pending"]),
+            )
+        ).first()
+        if not my_booking:
+            raise HTTPException(status_code=403, detail="You don't have an active booking on this ride")
+        # Mark as awaiting joiner's confirmation (both must accept)
+        merge_booking.status = "merge_confirm"
+        merge_booking.updated_at = now
+        merge_booking.driver_note = (merge_booking.driver_note or "")  # no-op, keep field
+        # store who approved in passenger_note suffix safely
+        note = (merge_booking.passenger_note or "")
+        marker = "[original_accepted]"
+        if marker not in note:
+            merge_booking.passenger_note = (note + " " + marker).strip()
+        db.add(merge_booking)
+        db.commit()
+        db.refresh(merge_booking)
+        return {"status": "awaiting_joiner_confirmation", "merged_booking": _booking_dict(merge_booking)}
+
+    # Case B: I'm the joiner confirming after original accepted.
+    if merge_booking.passenger_profile_id != profile.id:
+        raise HTTPException(status_code=403, detail="Only the joining passenger can confirm this merge")
+
+    my_booking = merge_booking
+    other_booking = db.exec(
         select(Booking).where(
             Booking.ride_id == merge_booking.ride_id,
-            Booking.passenger_profile_id == profile.id,
+            Booking.passenger_profile_id != profile.id,
             Booking.status.in_(["accepted", "pending"]),
         )
     ).first()
-    if not my_booking:
-        raise HTTPException(status_code=403, detail="You don't have an active booking on this ride")
+    if not other_booking:
+        # original cancelled; still allow join as normal accepted booking
+        merge_booking.status = "accepted"
+        merge_booking.updated_at = now
+        db.add(merge_booking)
+        db.commit()
+        db.refresh(merge_booking)
+        return {"status": "merged", "merged_booking": _booking_dict(merge_booking)}
 
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    # Finalize merge: both accepted
     merge_booking.status = "accepted"
     merge_booking.updated_at = now
     db.add(merge_booking)
 
-    # Give the original passenger a ride-share discount
-    discount = merge_booking.fare_amount * 0.15
-    my_booking.fare_amount = round(my_booking.fare_amount - discount, 2)
-    my_booking.fare_breakdown = (
-        (my_booking.fare_breakdown or "") +
-        f" | Ride-share discount (new co-rider joined): -₹{discount:.0f} | Revised: ₹{my_booking.fare_amount:.0f}"
+    # Discount for original passenger
+    discount = round(merge_booking.fare_amount * 0.15, 2)
+    other_booking.fare_amount = round(max(0, other_booking.fare_amount - discount), 2)
+    other_booking.fare_breakdown = (
+        (other_booking.fare_breakdown or "") +
+        f" | Ride-share discount (co-rider joined): -₹{discount:.0f} | Revised: ₹{other_booking.fare_amount:.0f}"
     )
-    my_booking.updated_at = now
-    db.add(my_booking)
+    other_booking.updated_at = now
+    db.add(other_booking)
 
     db.commit()
     db.refresh(merge_booking)
-    db.refresh(my_booking)
-    return {"merged_booking": _booking_dict(merge_booking), "your_booking": _booking_dict(my_booking)}
+    db.refresh(other_booking)
+    return {"status": "merged", "merged_booking": _booking_dict(merge_booking), "your_booking": _booking_dict(other_booking)}
 
 
 @app.post("/bookings/{booking_id}/merge-reject")
@@ -1563,17 +1627,19 @@ def reject_merge_request(
     db: Session = Depends(get_db),
 ):
     merge_booking = db.get(Booking, booking_id)
-    if not merge_booking or merge_booking.status != "merge_request":
+    if not merge_booking or merge_booking.status not in ("merge_request", "merge_confirm"):
         raise HTTPException(status_code=404, detail="Merge request not found")
 
+    # Either the original passenger or the joining passenger can reject/cancel.
+    is_joiner = merge_booking.passenger_profile_id == profile.id
     my_booking = db.exec(
         select(Booking).where(
             Booking.ride_id == merge_booking.ride_id,
             Booking.passenger_profile_id == profile.id,
-            Booking.status.in_(["accepted", "pending"]),
+            Booking.status.in_(["accepted", "pending", "merge_confirm", "merge_request"]),
         )
     ).first()
-    if not my_booking:
+    if not is_joiner and not my_booking:
         raise HTTPException(status_code=403, detail="You don't have an active booking on this ride")
 
     ride = db.get(Ride, merge_booking.ride_id)
