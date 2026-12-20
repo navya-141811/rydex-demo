@@ -2083,6 +2083,10 @@ async function loadMyridesContent() {
       const data = await api('GET', '/bookings/my');
       if (!data.length) { el.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:32px">No bookings yet. Find a ride!</div>`; return; }
 
+      // Fetch merge requests for this passenger
+      let mergeReqs = [];
+      try { mergeReqs = await api('GET', '/bookings/merge-requests'); } catch(_) {}
+
       // Check for status changes (passenger polling)
       let hasNew = false;
       data.forEach(item => {
