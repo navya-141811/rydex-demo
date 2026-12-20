@@ -2248,11 +2248,70 @@ def seed_showcase(db: Session = Depends(get_db)):
     db.add(karan); db.commit()
 
     # ══════════════════════════════════════════════════════════════════════════
-    # SINGLE DEMO ACCOUNT — demo@rydex.demo / demo1234
-    # Has one booking on every ride so all 5 features are visible in one login.
+    # SINGLE DEMO RIDER ACCOUNT — demo@rydex.demo / demo1234
+    # This is a DRIVER account. All 5 showcase rides belong to this driver.
+    # Clicking each ride shows passengers + fare breakdown + reliability impact.
     # ══════════════════════════════════════════════════════════════════════════
-    demo = _upsert_user("demo@rydex.demo", "Demo User", False,
-                        total_as_pax=5, reliability=0.93, avg_rating=4.7)
+    demo = _upsert_user("demo@rydex.demo", "Demo Rider", True,
+                        vtype="cab", vmake="Honda", vmodel="City",
+                        vcolor="Silver", vplate="TS09ZZ9999",
+                        total_as_driver=5, reliability=0.91, avg_rating=4.6)
+
+    # Re-assign all 5 showcase rides to demo driver
+    for ride in [ride1, ride2, ride3, ride4, ride5]:
+        ride.driver_profile_id = demo.id
+        db.add(ride)
+    db.commit()
+
+    # Also move all existing bookings on those rides to reference demo's rides
+    # (ride IDs stay same, driver_profile_id on ride now points to demo)
+    # Update demo's stats to reflect the 5 rides
+    demo.total_rides_as_driver = 5
+    # Scenario 3: Carla's late cancel reduced demo's trust score slightly
+    # (a passenger no-show affects the driver's experience score)
+    demo.reliability_score = 0.91
+    demo.average_rating = 4.6
+    demo.total_ratings = 5
+    db.add(demo)
+    db.commit()
+
+    # Give demo an active upcoming ride so the dashboard isn't empty
+    dep_live = now + timedelta(hours=2)
+    existing_live = db.exec(
+        select(Ride).where(
+            Ride.driver_profile_id == demo.id,
+            Ride.status == "active",
+            Ride.departure_time > now,
+        )
+    ).first()
+    if not existing_live:
+        live_ride = Ride(
+            driver_profile_id=demo.id,
+            from_address="Hitech City", from_lat=17.4435, from_lng=78.3772,
+            to_address="Gachibowli",    to_lat=17.4401,   to_lng=78.3489,
+            departure_time=dep_live,
+            flex_minutes_before=30, flex_minutes_after=30,
+            total_seats=3, seats_available=3,
+            estimated_distance_km=10.0, estimated_fuel_cost_rs=185.0,
+            price_per_seat=62.0, toll_amount=20.0,
+            vehicle_type="cab", status="active",
+            preferences="Music ok, no smoking",
+            created_at=now,
+        )
+        db.add(live_ride)
+        db.commit()
+
+    return {
+        "message": "Showcase seeded. Login as demo@rydex.demo (RIDER account) to see all 5 features.",
+        "demo_account": {
+            "email": "demo@rydex.demo",
+            "password": "demo1234",
+            "role": "RIDER/DRIVER",
+            "instruction": "Login as Rider → My Rides → click each completed ride to see passengers, fare breakdown, reliability scores, merge details, group booking split, and SOS info",
+            "vehicle": "Silver Honda City · TS09ZZ9999",
+        },
+        "scenarios": results,
+    }
 
     showcase_rides = [
         # (ride, pickup, p_lat, p_lng, drop, d_lat, d_lng, seats, fare, breakdown, status, payment, detour, otp, note)
