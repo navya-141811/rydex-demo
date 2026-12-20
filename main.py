@@ -1051,6 +1051,15 @@ def request_booking(
             break
     if compatible_other:
         ride = compatible_other[0]
+        existing2 = db.exec(
+            select(Booking).where(
+                Booking.ride_id == ride.id,
+                Booking.passenger_profile_id == profile.id,
+                Booking.status.notin_(["cancelled", "rejected"]),
+            )
+        ).first()
+        if existing2:
+            raise HTTPException(status_code=400, detail="You already have a booking for this ride")
 
     fare, breakdown = _calc_fare(ride, req.seats_requested, req.pickup_detour_km)
     status_val = "merge_request" if req.is_merge_request else "pending"
