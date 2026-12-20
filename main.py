@@ -2373,8 +2373,16 @@ _bootstrap()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Entry point
+# Vercel / AWS Lambda entry point (Mangum wraps the ASGI app)
+# Vercel looks for a module-level `handler` callable in the file named in
+# vercel.json. Local `python main.py` still uses uvicorn as before.
 # ─────────────────────────────────────────────────────────────────────────────
+
+try:
+    from mangum import Mangum
+    handler = Mangum(app, lifespan="off")
+except ImportError:
+    handler = None  # mangum not installed locally — that's fine
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=PORT)
