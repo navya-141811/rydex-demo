@@ -2354,6 +2354,25 @@ def _seed_scenario(db: Session):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Bootstrap — run at import time so tables exist before uvicorn binds the port.
+# on_startup below is kept as a safety net for hot-reloads.
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _bootstrap():
+    SQLModel.metadata.create_all(engine)
+    _migrate_db()
+    try:
+        with Session(engine) as db:
+            _seed_scenario(db)
+            if db.exec(select(User)).first() is None:
+                _seed_demo(db)
+    except Exception as exc:
+        print(f"Bootstrap warning: {exc}")
+
+_bootstrap()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Entry point
 # ─────────────────────────────────────────────────────────────────────────────
 
