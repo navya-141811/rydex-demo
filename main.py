@@ -1924,6 +1924,11 @@ def _seed_demo(db: Session):
             db.add(user)
             db.commit()
             db.refresh(user)
+        else:
+            user.hashed_password = _hash_pw("demo1234")
+            db.add(user)
+            db.commit()
+            db.refresh(user)
         profile = db.exec(select(UserProfile).where(UserProfile.user_id == user.id)).first()
         if not profile:
             profile = UserProfile(
@@ -2076,6 +2081,9 @@ def _seed_scenario(db: Session):
         user = db.exec(select(User).where(User.email == email)).first()
         if not user:
             user = User(email=email, hashed_password=_hash_pw("demo1234"))
+            db.add(user); db.commit(); db.refresh(user)
+        else:
+            user.hashed_password = _hash_pw("demo1234")
             db.add(user); db.commit(); db.refresh(user)
         profile = db.exec(select(UserProfile).where(UserProfile.user_id == user.id)).first()
         if not profile:
