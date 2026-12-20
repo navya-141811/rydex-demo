@@ -1059,10 +1059,10 @@ def request_booking(
         ).all()
         for ob in others:
             same_drop = (ob.drop_address or "").strip().lower() == (req.drop_address or "").strip().lower()
-            near_drop = _haversine_km(ob.drop_lat, ob.drop_lng, req.drop_lat, req.drop_lng) <= 3.0
+            near_drop = haversine_km(ob.drop_lat, ob.drop_lng, req.drop_lat, req.drop_lng) <= 3.0
             same_pickup = (ob.pickup_address or "").strip().lower() == (req.pickup_address or "").strip().lower()
-            near_pickup = _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 3.0
-            shared_path = (same_drop or near_drop) and (same_pickup or near_pickup or _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 8.0)
+            near_pickup = haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 3.0
+            shared_path = (same_drop or near_drop) and (same_pickup or near_pickup or haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 8.0)
             if shared_path:
                 compatible_other = (r, ob)
                 break
@@ -1095,10 +1095,10 @@ def request_booking(
         for ob in other_bookings:
             same_pickup = (ob.pickup_address or "").strip().lower() == (req.pickup_address or "").strip().lower()
             same_drop = (ob.drop_address or "").strip().lower() == (req.drop_address or "").strip().lower()
-            near_pickup = _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 3.0
-            near_drop = _haversine_km(ob.drop_lat, ob.drop_lng, req.drop_lat, req.drop_lng) <= 3.0
+            near_pickup = haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 3.0
+            near_drop = haversine_km(ob.drop_lat, ob.drop_lng, req.drop_lat, req.drop_lng) <= 3.0
             shared_dest = same_drop or near_drop
-            shared_path = shared_dest and (same_pickup or near_pickup or _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 8.0)
+            shared_path = shared_dest and (same_pickup or near_pickup or haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 8.0)
             if shared_path:
                 status_val = "merge_request"
                 break
@@ -1290,10 +1290,10 @@ def respond_to_booking(
         for ob in others:
             same_pickup = (ob.pickup_address or "").strip().lower() == (booking.pickup_address or "").strip().lower()
             same_drop = (ob.drop_address or "").strip().lower() == (booking.drop_address or "").strip().lower()
-            near_pickup = _haversine_km(ob.pickup_lat, ob.pickup_lng, booking.pickup_lat, booking.pickup_lng) <= 2.0
-            near_drop = _haversine_km(ob.drop_lat, ob.drop_lng, booking.drop_lat, booking.drop_lng) <= 2.0
+            near_pickup = haversine_km(ob.pickup_lat, ob.pickup_lng, booking.pickup_lat, booking.pickup_lng) <= 2.0
+            near_drop = haversine_km(ob.drop_lat, ob.drop_lng, booking.drop_lat, booking.drop_lng) <= 2.0
             shared_dest = same_drop or near_drop
-            shared_path = shared_dest and (same_pickup or near_pickup or _haversine_km(ob.pickup_lat, ob.pickup_lng, booking.pickup_lat, booking.pickup_lng) <= 6.0)
+            shared_path = shared_dest and (same_pickup or near_pickup or haversine_km(ob.pickup_lat, ob.pickup_lng, booking.pickup_lat, booking.pickup_lng) <= 6.0)
             if shared_path:
                 ob.status = "merge_request"
                 ob.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
