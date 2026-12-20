@@ -2437,9 +2437,12 @@ function bookingCardHtml(b, ride, driverProfile) {
 
 function driverBookingCardHtml(b, pax, ride) {
   const actions = [];
-  if (['pending','merge_request'].includes(b.status)) {
+  if (b.status === 'pending') {
     actions.push(`<button class="btn btn-sm btn-success" style="width:auto" onclick="respondBooking(${b.id},'accepted')">✅ Accept</button>`);
     actions.push(`<button class="btn btn-sm btn-danger" style="width:auto" onclick="respondBooking(${b.id},'rejected')">❌ Reject</button>`);
+  } else if (b.status === 'merge_request') {
+    actions.push(`<span style="font-size:.8rem;color:var(--muted);align-self:center">Waiting for passengers to confirm merge</span>`);
+    actions.push(`<button class="btn btn-sm btn-danger" style="width:auto" onclick="respondBooking(${b.id},'rejected')">❌ Decline</button>`);
   }
   if (b.status === 'accepted') {
     actions.push(`<button class="btn btn-sm btn-primary" style="width:auto" onclick="completeBooking(${b.id})">✔ Complete</button>`);
