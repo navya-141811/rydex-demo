@@ -706,9 +706,18 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
     return TokenResponse(access_token=token, profile=_profile_dict(profile))
 
 
+DEMO_EMAILS = {
+    "arjun@rydex.demo", "priya@rydex.demo", "meera@rydex.demo",
+    "sneha@rydex.demo", "riya@rydex.demo",
+}
+
 @app.post("/auth/login", response_model=TokenResponse)
 def login(req: LoginRequest, db: Session = Depends(get_db)):
     user = db.exec(select(User).where(User.email == req.email)).first()
+    # Self-heal demo accounts on persisted/old DBs.
+    if user and req.email in DEMO_EMAILS and req.password == "demo1234" and not _verify_pw(req.password, user.hashed_password):
+        user.hashed_password = _hash_pw("demo1234")
+        db.add(user); db.commit(); db.refresh(user)
     if not user or not _verify_pw(req.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
