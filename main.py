@@ -711,6 +711,8 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
     if not profile:
         raise HTTPException(status_code=404, detail="Profile not found")
 
+    _ensure_active_route(profile, db)
+    db.refresh(profile)
     token = _create_token(user.id)
     return TokenResponse(access_token=token, profile=_profile_dict(profile))
 
@@ -1007,23 +1009,25 @@ def request_booking(
 
     fare, breakdown = _calc_fare(ride, req.seats_requested, req.pickup_detour_km)
     status_val = "merge_request" if req.is_merge_request else "pending"
-    # Auto-detect merge: if another passenger already has an accepted booking on
-    # this same ride with a similar route, route this as a merge request so the
-    # original passenger can approve sharing the ride.
+    # Auto-detect merge: if another passenger already has an active booking on
+    # this same ride with same/similar destination or shared path, route as merge.
     if status_val == "pending":
-        other_accepted = db.exec(
+        other_bookings = db.exec(
             select(Booking).where(
                 Booking.ride_id == req.ride_id,
                 Booking.passenger_profile_id != profile.id,
-                Booking.status == "accepted",
+                Booking.status.in_(["accepted", "pending", "merge_confirm"]),
             )
         ).all()
-        for ob in other_accepted:
+        for ob in other_bookings:
             same_pickup = (ob.pickup_address or "").strip().lower() == (req.pickup_address or "").strip().lower()
             same_drop = (ob.drop_address or "").strip().lower() == (req.drop_address or "").strip().lower()
             near_pickup = _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 2.0
             near_drop = _haversine_km(ob.drop_lat, ob.drop_lng, req.drop_lat, req.drop_lng) <= 2.0
-            if (same_pickup and same_drop) or (near_pickup and near_drop):
+            # shared path: same destination and pickups reasonably close to route corridor
+            shared_dest = same_drop or near_drop
+            shared_path = shared_dest and (same_pickup or near_pickup or _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 6.0)
+            if shared_path:
                 status_val = "merge_request"
                 break
     otp = _gen_otp()
@@ -1107,6 +1111,7 @@ def get_my_bookings(
 def get_bookings_for_my_rides(
     profile: UserProfile = Depends(get_profile), db: Session = Depends(get_db)
 ):
+    _ensure_active_route(profile, db)
     my_rides = db.exec(select(Ride).where(Ride.driver_profile_id == profile.id)).all()
     if not my_rides:
         return []
@@ -1200,7 +1205,7 @@ def respond_to_booking(
     db.refresh(booking)
 
     # When a booking is accepted, convert other pending bookings on same ride
-    # with a similar route into merge requests so passengers can coordinate.
+    # with same/similar route into merge requests so passengers coordinate.
     if req.action == "accepted":
         others = db.exec(
             select(Booking).where(
@@ -1215,7 +1220,9 @@ def respond_to_booking(
             same_drop = (ob.drop_address or "").strip().lower() == (booking.drop_address or "").strip().lower()
             near_pickup = _haversine_km(ob.pickup_lat, ob.pickup_lng, booking.pickup_lat, booking.pickup_lng) <= 2.0
             near_drop = _haversine_km(ob.drop_lat, ob.drop_lng, booking.drop_lat, booking.drop_lng) <= 2.0
-            if (same_pickup and same_drop) or (near_pickup and near_drop):
+            shared_dest = same_drop or near_drop
+            shared_path = shared_dest and (same_pickup or near_pickup or _haversine_km(ob.pickup_lat, ob.pickup_lng, booking.pickup_lat, booking.pickup_lng) <= 6.0)
+            if shared_path:
                 ob.status = "merge_request"
                 ob.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 db.add(ob)
@@ -1539,6 +1546,32 @@ def get_merge_requests(
             "requester_profile": _profile_dict(other_profile) if other_profile else _profile_dict(profile),
             "ride": _ride_dict(ride) if ride else None,
             "role": "joiner",  # I need to confirm final merge
+        })
+
+    # 3) My own merge request waiting for original passenger approval
+    my_waiting = db.exec(
+        select(Booking).where(
+            Booking.passenger_profile_id == profile.id,
+            Booking.status == "merge_request",
+        )
+    ).all()
+    for b in my_waiting:
+        ride = db.get(Ride, b.ride_id)
+        other = None
+        if ride:
+            other = db.exec(
+                select(Booking).where(
+                    Booking.ride_id == ride.id,
+                    Booking.passenger_profile_id != profile.id,
+                    Booking.status.in_(["accepted", "pending", "merge_confirm"]),
+                )
+            ).first()
+        other_profile = db.get(UserProfile, other.passenger_profile_id) if other else None
+        result.append({
+            "booking": _booking_dict(b),
+            "requester_profile": _profile_dict(other_profile) if other_profile else None,
+            "ride": _ride_dict(ride) if ride else None,
+            "role": "waiting",  # I am waiting for other passenger
         })
     return result
 

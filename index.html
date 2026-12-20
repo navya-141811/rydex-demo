@@ -1050,6 +1050,11 @@ async function renderHome() {
       </div>
       <div id="home-frequent" class="rides-grid" style="margin-bottom:20px"></div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <div class="section-header" style="margin:0">Merge Requests</div>
+        <button class="btn-ghost" onclick="showPage('myrides')">Open My Rides →</button>
+      </div>
+      <div id="home-merge" style="margin-bottom:20px"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
         <div class="section-header" style="margin:0">Available Rides</div>
         <button class="btn-ghost" onclick="showPage('search')">Find a ride →</button>
       </div>
@@ -1057,6 +1062,7 @@ async function renderHome() {
     `;
     loadUpcomingRides();
     loadFrequentRoutes();
+    loadHomeMerges();
   }
 }
 
@@ -1087,6 +1093,32 @@ async function loadUpcomingRides() {
     }
     el.innerHTML = rides.map(rideCardHtml).join('');
   } catch(e) { el.innerHTML = `<div style="color:var(--error);padding:16px">${e.message}</div>`; }
+}
+
+async function loadHomeMerges() {
+  const el = document.getElementById('home-merge');
+  if (!el) return;
+  try {
+    const mergeReqs = await api('GET', '/bookings/merge-requests');
+    if (!mergeReqs.length) {
+      el.innerHTML = `<div class="card" style="padding:14px;color:var(--muted);font-size:.88rem">No merge requests right now. If someone books same/shared route, you'll see it here.</div>`;
+      return;
+    }
+    el.innerHTML = mergeReqs.slice(0,2).map(m => {
+      const isJoinerConfirm = m.role === 'joiner';
+      const isWaiting = m.role === 'waiting';
+      const title = isJoinerConfirm ? 'Confirm merge' : isWaiting ? 'Waiting for other passenger' : 'Merge request received';
+      return `<div class="card" style="padding:14px;margin-bottom:10px">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+          <div>
+            <div style="font-weight:700;font-size:.92rem">${title}</div>
+            <div style="font-size:.8rem;color:var(--muted);margin-top:4px">${m.booking.pickup_address} → ${m.booking.drop_address}</div>
+          </div>
+          <button class="btn btn-primary btn-sm" style="width:auto" onclick="showPage('myrides')">Open</button>
+        </div>
+      </div>`;
+    }).join('');
+  } catch(e) { el.innerHTML = `<div style="color:var(--muted);font-size:.85rem">Could not load merge requests.</div>`; }
 }
 
 async function loadFrequentRoutes() {
@@ -2070,13 +2102,18 @@ async function loadMyridesContent() {
         html += `<div class="section-header">Merge Requests (same route)</div>`;
         html += mergeReqs.map(m => {
           const isJoinerConfirm = m.role === 'joiner';
+          const isWaiting = m.role === 'waiting';
           const title = isJoinerConfirm
             ? `Original passenger accepted — confirm to join`
-            : `${m.requester_profile ? m.requester_profile.name : 'Passenger'} wants to join mid-ride`;
-          const badge = isJoinerConfirm ? 'Confirm merge' : 'Wants to merge';
+            : isWaiting
+              ? `Merge request sent — waiting for other passenger`
+              : `${m.requester_profile ? m.requester_profile.name : 'Passenger'} wants to join mid-ride`;
+          const badge = isJoinerConfirm ? 'Confirm merge' : isWaiting ? 'Waiting approval' : 'Wants to merge';
           const note = isJoinerConfirm
             ? 'Both passengers must accept. Confirm to merge into this ride (fare/route shared).'
-            : 'A passenger with the same route wants to join you mid-way. Both must accept to merge.';
+            : isWaiting
+              ? 'You requested to join a passenger on the same/shared route. The other passenger must accept first, then you confirm.'
+              : 'A passenger with the same route wants to join you mid-way. Both must accept to merge.';
           return `
           <div class="card merge-banner">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
@@ -2088,10 +2125,16 @@ async function loadMyridesContent() {
               <div style="text-align:right"><div style="font-weight:800;color:var(--blue)">₹${Number(m.booking.fare_amount).toFixed(0)}</div></div>
             </div>
             <div style="font-size:.8rem;color:var(--muted);background:rgba(255,255,255,.7);border-radius:8px;padding:8px 10px;margin-bottom:10px">${note}</div>
-            <div style="display:flex;gap:8px">
-              <button class="btn btn-success btn-sm" onclick="respondMerge(${m.booking.id}, true)">${isJoinerConfirm ? 'Confirm merge' : 'Accept merge'}</button>
-              <button class="btn btn-danger btn-sm" onclick="respondMerge(${m.booking.id}, false)">${isJoinerConfirm ? 'Cancel' : 'Decline'}</button>
-            </div>
+            ${isWaiting ? `
+              <div style="display:flex;gap:8px">
+                <button class="btn btn-danger btn-sm" onclick="respondMerge(${m.booking.id}, false)">Cancel request</button>
+              </div>
+            ` : `
+              <div style="display:flex;gap:8px">
+                <button class="btn btn-success btn-sm" onclick="respondMerge(${m.booking.id}, true)">${isJoinerConfirm ? 'Confirm merge' : 'Accept merge'}</button>
+                <button class="btn btn-danger btn-sm" onclick="respondMerge(${m.booking.id}, false)">${isJoinerConfirm ? 'Cancel' : 'Decline'}</button>
+              </div>
+            `}
           </div>`;
         }).join('');
       }
@@ -2216,7 +2259,8 @@ function startPassengerPolling() {
         window._lastMergeKey = key;
       } catch(_) {}
       if (hasChange || mergeChanged) {
-        if (currentPage === 'myrides' && myridesTab === 'bookings') loadMyridesContent();
+        if (currentPage === 'myrides') loadMyridesContent();
+        if (currentPage === 'home' && !myProfile?.is_driver) renderHome();
       }
     } catch(_) {}
   }, 3000);
