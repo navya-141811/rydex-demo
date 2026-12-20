@@ -885,6 +885,21 @@ def offer_ride(
 @app.post("/rides/search")
 def search_rides(req: SearchRidesRequest, db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc)
+    now_naive = now.replace(tzinfo=None)
+
+    # Push any expired active rides forward so they stay bookable
+    expired = db.exec(
+        select(Ride).where(
+            Ride.status == "active",
+            Ride.departure_time < now_naive,
+        )
+    ).all()
+    for r in expired:
+        r.departure_time = now_naive + timedelta(hours=2)
+        db.add(r)
+    if expired:
+        db.commit()
+
     window_start = req.departure_time - timedelta(minutes=req.flex_minutes_before + 120)
     window_end = req.departure_time + timedelta(minutes=req.flex_minutes_after + 120)
 
