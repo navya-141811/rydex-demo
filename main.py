@@ -1185,6 +1185,8 @@ def respond_to_booking(
         raise HTTPException(status_code=403, detail="This booking is not for your ride")
     if booking.status not in ("pending", "merge_request"):
         raise HTTPException(status_code=400, detail=f"Booking is already {booking.status}")
+    if booking.status == "merge_request" and req.action == "accepted":
+        raise HTTPException(status_code=400, detail="Merge requests must be accepted by both passengers from their My Rides page.")
 
     if req.action == "rejected":
         ride.seats_available += booking.seats_requested
