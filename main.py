@@ -2324,6 +2324,13 @@ def _seed_scenario(db: Session):
         db.add(ride)
         db.commit()
 
+    # Keep demo ride bookable for live testing/merge flow.
+    ride.seats_available = max(ride.seats_available or 0, 2)
+    ride.total_seats = max(ride.total_seats or 3, ride.seats_available + 1)
+    db.add(ride)
+    db.commit()
+    db.refresh(ride)
+
     return {
         "scenario": "ready",
         "ride": {
