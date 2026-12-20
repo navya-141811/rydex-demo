@@ -1010,11 +1010,47 @@ def request_booking(
         select(Booking).where(
             Booking.ride_id == req.ride_id,
             Booking.passenger_profile_id == profile.id,
-            Booking.status.notin_(["cancelled", "rejected", "merge_request"]),
+            Booking.status.notin_(["cancelled", "rejected"]),
         )
     ).first()
     if existing:
         raise HTTPException(status_code=400, detail="You already have a booking for this ride")
+
+    # If passenger picked a different ride but there is a compatible active
+    # booking on another ride (same/shared route), join that ride so merge works.
+    compatible_other = None
+    candidate_rides = db.exec(select(Ride).where(Ride.status == "active")).all()
+    for r in candidate_rides:
+        if r.id == ride.id or r.seats_available < req.seats_requested:
+            continue
+        dep = r.departure_time
+        if dep.tzinfo is None:
+            dep = dep.replace(tzinfo=timezone.utc)
+        req_dep = ride.departure_time
+        if req_dep.tzinfo is None:
+            req_dep = req_dep.replace(tzinfo=timezone.utc)
+        if abs((dep - req_dep).total_seconds()) > 3 * 3600:
+            continue
+        others = db.exec(
+            select(Booking).where(
+                Booking.ride_id == r.id,
+                Booking.passenger_profile_id != profile.id,
+                Booking.status.in_(["pending", "accepted", "merge_confirm", "merge_request"]),
+            )
+        ).all()
+        for ob in others:
+            same_drop = (ob.drop_address or "").strip().lower() == (req.drop_address or "").strip().lower()
+            near_drop = _haversine_km(ob.drop_lat, ob.drop_lng, req.drop_lat, req.drop_lng) <= 3.0
+            same_pickup = (ob.pickup_address or "").strip().lower() == (req.pickup_address or "").strip().lower()
+            near_pickup = _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 3.0
+            shared_path = (same_drop or near_drop) and (same_pickup or near_pickup or _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 8.0)
+            if shared_path:
+                compatible_other = (r, ob)
+                break
+        if compatible_other:
+            break
+    if compatible_other:
+        ride = compatible_other[0]
 
     fare, breakdown = _calc_fare(ride, req.seats_requested, req.pickup_detour_km)
     status_val = "merge_request" if req.is_merge_request else "pending"
@@ -1023,19 +1059,18 @@ def request_booking(
     if status_val == "pending":
         other_bookings = db.exec(
             select(Booking).where(
-                Booking.ride_id == req.ride_id,
+                Booking.ride_id == ride.id,
                 Booking.passenger_profile_id != profile.id,
-                Booking.status.in_(["accepted", "pending", "merge_confirm"]),
+                Booking.status.in_(["accepted", "pending", "merge_confirm", "merge_request"]),
             )
         ).all()
         for ob in other_bookings:
             same_pickup = (ob.pickup_address or "").strip().lower() == (req.pickup_address or "").strip().lower()
             same_drop = (ob.drop_address or "").strip().lower() == (req.drop_address or "").strip().lower()
-            near_pickup = _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 2.0
-            near_drop = _haversine_km(ob.drop_lat, ob.drop_lng, req.drop_lat, req.drop_lng) <= 2.0
-            # shared path: same destination and pickups reasonably close to route corridor
+            near_pickup = _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 3.0
+            near_drop = _haversine_km(ob.drop_lat, ob.drop_lng, req.drop_lat, req.drop_lng) <= 3.0
             shared_dest = same_drop or near_drop
-            shared_path = shared_dest and (same_pickup or near_pickup or _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 6.0)
+            shared_path = shared_dest and (same_pickup or near_pickup or _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 8.0)
             if shared_path:
                 status_val = "merge_request"
                 break
