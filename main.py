@@ -2373,6 +2373,30 @@ _bootstrap()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Debug endpoint — remove before go-live
+# ─────────────────────────────────────────────────────────────────────────────
+
+@app.get("/debug/state")
+def debug_state(db: Session = Depends(get_db)):
+    users    = db.exec(select(User)).all()
+    profiles = db.exec(select(UserProfile)).all()
+    rides    = db.exec(select(Ride)).all()
+    bookings = db.exec(select(Booking)).all()
+    return {
+        "users": [{"id": u.id, "email": u.email} for u in users],
+        "profiles": [{"id": p.id, "user_id": p.user_id, "name": p.name,
+                      "is_driver": p.is_driver, "vehicle_type": p.vehicle_type} for p in profiles],
+        "rides": [{"id": r.id, "driver_profile_id": r.driver_profile_id,
+                   "from": r.from_address, "to": r.to_address,
+                   "status": r.status, "seats_available": r.seats_available,
+                   "departure_time": r.departure_time.isoformat()} for r in rides],
+        "bookings": [{"id": b.id, "ride_id": b.ride_id,
+                      "passenger_profile_id": b.passenger_profile_id,
+                      "status": b.status} for b in bookings],
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Vercel / AWS Lambda entry point (Mangum wraps the ASGI app)
 # Vercel looks for a module-level `handler` callable in the file named in
 # vercel.json. Local `python main.py` still uses uvicorn as before.
