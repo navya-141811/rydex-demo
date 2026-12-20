@@ -741,11 +741,22 @@ def _ensure_active_route(profile: UserProfile, db: Session) -> None:
             )
         ).all()
         soon = now + timedelta(minutes=30)
-        if any(r.departure_time and r.departure_time > soon for r in rides):
+        future = [r for r in rides if r.departure_time and r.departure_time > soon]
+        if future:
+            # Keep at least 2 seats bookable for live demo requests.
+            ride = max(future, key=lambda r: r.departure_time or datetime.min)
+            if (ride.seats_available or 0) < 1:
+                ride.seats_available = 2
+                if (ride.total_seats or 0) < (ride.seats_available + 0):
+                    ride.total_seats = max(ride.total_seats or 3, ride.seats_available)
+                db.add(ride)
+                db.commit()
             return
         if rides:
             ride = max(rides, key=lambda r: r.departure_time or datetime.min)
             ride.departure_time = now + timedelta(hours=2)
+            ride.seats_available = max(ride.seats_available or 0, 2)
+            ride.total_seats = max(ride.total_seats or 3, ride.seats_available)
             db.add(ride)
             db.commit()
             return
@@ -901,10 +912,8 @@ def search_rides(req: SearchRidesRequest, db: Session = Depends(get_db)):
             req.to_lng,
             req.departure_time,
         )
-        # Ignore rides that are not relevant to the requested route.
-        if sc["pickup_distance_km"] > 25 and sc["drop_distance_km"] > 25:
-            continue
-        if sc["match_score"] < 0.12:
+        # Keep obviously irrelevant rides out, but don't hide bookable demo rides.
+        if sc["pickup_distance_km"] > 35 and sc["drop_distance_km"] > 35:
             continue
         driver_profile = db.get(UserProfile, ride.driver_profile_id)
         results.append(

@@ -900,7 +900,7 @@ async function enterApp() {
       existing.forEach(item => seenBookingIds.add(item.booking.id));
     } catch(_) {}
   }
-  showPage('home');
+  showPage(myProfile.is_driver ? 'requests' : 'home');
   startPassengerPolling();
   if (myProfile.is_driver) startDriverPolling();
 }
@@ -1819,6 +1819,8 @@ async function doConfirmBook(rideId, pName, pLat, pLng, dName, dLat, dLng, match
   const btn = document.getElementById('confirm-book-btn');
   if (btn) { btn.disabled = true; btn.innerHTML = '<div class="spinner"></div>'; }
   try {
+    // Refresh profile so we know which ride belongs to the logged-in rider
+    try { myProfile = await api('GET', '/profile/me'); } catch(_) {}
     const booking = await api('POST', '/bookings/request', {
       ride_id: rideId,
       seats_requested: 1,
@@ -1840,8 +1842,9 @@ async function doConfirmBook(rideId, pName, pLat, pLng, dName, dLat, dLng, match
     }
 
     document.getElementById('booking-confirm-screen')?.remove();
-    toast('✅ Booking requested! Waiting for driver…', 'success');
-    setTimeout(() => showPage('myrides'), 1200);
+    toast('✅ Booking sent to rider. Waiting for response/merge…', 'success');
+    showPage('myrides');
+    loadMyridesContent();
   } catch(e) {
     if (btn) { btn.disabled = false; btn.textContent = 'Confirm Booking'; }
     toast(e.message, 'error');
@@ -2234,6 +2237,7 @@ function startPassengerPolling() {
   stopPassengerPolling();
   passengerPollTimer = setInterval(async () => {
     try {
+      if (myProfile?.is_driver) return;
       const data = await api('GET', '/bookings/my');
       let hasChange = false;
       data.forEach(item => {
@@ -2241,12 +2245,9 @@ function startPassengerPolling() {
         const prev = seenPassengerBookingStatuses[b.id];
         if (prev && prev !== b.status) {
           hasChange = true;
-          if (b.status === 'accepted') {
-            toast('✅ Rider accepted your booking!', 'success');
-            // Reveal rider details + OTP automatically on acceptance
-            showOtp(b.id);
-          }
+          if (b.status === 'accepted') toast('✅ Rider accepted your booking!', 'success');
           else if (b.status === 'rejected') toast('❌ Booking declined.', 'error');
+          else if (b.status === 'merge_confirm') toast('🤝 Merge approved! Please confirm merge.', 'success');
         }
         seenPassengerBookingStatuses[b.id] = b.status;
       });
@@ -2254,13 +2255,14 @@ function startPassengerPolling() {
       let mergeChanged = false;
       try {
         const m = await api('GET', '/bookings/merge-requests');
-        const key = JSON.stringify(m.map(x=>x.booking.id+':'+x.booking.status+':'+x.role).sort());
+        const key = JSON.stringify(m.map(x=>x.booking.id+':'+x.booking.status+':'+(x.role||'')).sort());
         if (window._lastMergeKey && window._lastMergeKey !== key) mergeChanged = true;
         window._lastMergeKey = key;
+        if (mergeChanged && m.length) toast('🤝 Merge update: check My Rides', 'success');
       } catch(_) {}
       if (hasChange || mergeChanged) {
         if (currentPage === 'myrides') loadMyridesContent();
-        if (currentPage === 'home' && !myProfile?.is_driver) renderHome();
+        if (currentPage === 'home') renderHome();
       }
     } catch(_) {}
   }, 3000);
