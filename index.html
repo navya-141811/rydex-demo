@@ -1865,10 +1865,113 @@ async function showRideDetail(rideId, matchData, seatsNeeded, pickupName, pickup
     const pCoords = pickupCoords || [r.from_lat, r.from_lng];
     const dName = dropName || r.to_address;
     const dCoords = dropCoords || [r.to_lat, r.to_lng];
+    const isMyRide = driver && driver.id === myProfile?.id;
 
+    // ── Driver view: show all bookings + full fare breakdown ──────────────
+    if (isMyRide) {
+      let bookingsHtml = '<div style="color:var(--muted);font-size:.85rem;padding:12px 0">Loading passengers…</div>';
+      openModal(`
+        <div class="modal-handle"></div>
+        <h3 style="margin-bottom:4px">${r.from_address} → ${r.to_address}</h3>
+        <div style="color:var(--muted);font-size:.88rem;margin-bottom:16px">
+          🕐 ${fmt(r.departure_time)} &nbsp;·&nbsp;
+          <span class="badge badge-${r.status}">${r.status}</span> &nbsp;·&nbsp;
+          💺 ${r.total_seats - r.seats_available}/${r.total_seats} seats filled
+        </div>
+        <div style="background:var(--surface);border-radius:12px;padding:12px;margin-bottom:16px;font-size:.85rem">
+          <div style="font-weight:700;margin-bottom:6px">🚗 Your Vehicle</div>
+          <div>${myProfile.vehicle_color||''} ${myProfile.vehicle_make||''} ${myProfile.vehicle_model||''} · ${myProfile.vehicle_plate||'—'}</div>
+          <div style="color:var(--muted);margin-top:4px">${r.estimated_distance_km} km · ₹${r.price_per_seat}/seat base · Toll ₹${r.toll_amount}</div>
+        </div>
+        <div style="font-weight:700;margin-bottom:10px"><span class="live-dot"></span>Passengers & Fare Breakdown</div>
+        <div id="ride-detail-bookings">Loading…</div>
+        <div id="ride-map" style="margin-top:16px"></div>
+      `);
+
+      // Fetch and render bookings for this ride
+      try {
+        const allBookings = await api('GET', '/bookings/driver');
+        const rideBookings = allBookings.filter(d => d.ride && d.ride.id === rideId);
+
+        if (!rideBookings.length) {
+          document.getElementById('ride-detail-bookings').innerHTML =
+            '<div style="color:var(--muted);font-size:.85rem;padding:8px 0">No bookings on this ride yet.</div>';
+        } else {
+          let totalCollected = 0;
+          const html = rideBookings.map(d => {
+            const b = d.booking;
+            const pax = d.passenger_profile;
+            if (b.payment_status === 'paid') totalCollected += b.fare_amount;
+
+            // Parse fare breakdown into rows
+            const fareRows = (b.fare_breakdown || '').split('|').map(part => {
+              const p = part.trim(); if (!p) return '';
+              const ci = p.lastIndexOf(':');
+              if (ci === -1) return `<div style="font-size:.8rem;color:var(--muted);padding:2px 0">${p}</div>`;
+              const lbl = p.slice(0, ci).trim();
+              const val = p.slice(ci + 1).trim();
+              const isTotal = lbl.toLowerCase().includes('total') || lbl.toLowerCase().includes('revised');
+              return `<div style="display:flex;justify-content:space-between;font-size:${isTotal?'.88':'0.78'}rem;font-weight:${isTotal?'700':'400'};padding:${isTotal?'6':'2'}px 0;${isTotal?'border-top:1px solid #e5e7eb;margin-top:4px':'color:var(--muted)'}">
+                <span>${lbl}</span><span>${val}</span>
+              </div>`;
+            }).join('');
+
+            const statusColor = {accepted:'#16a34a',completed:'#2563eb',cancelled:'#dc2626',pending:'#d97706',merge_request:'#7c3aed'}[b.status]||'#64748b';
+            const reliabilityPct = pax ? Math.round((pax.reliability_score||1)*100) : 100;
+            const reliabilityColor = reliabilityPct >= 90 ? '#16a34a' : reliabilityPct >= 75 ? '#d97706' : '#dc2626';
+
+            return `<div style="border:1px solid #e5e7eb;border-radius:12px;padding:14px;margin-bottom:12px">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
+                <div>
+                  <div style="font-weight:700">${pax ? pax.name : 'Passenger'}</div>
+                  ${pax ? `<div style="font-size:.78rem;color:var(--muted)">⭐ ${pax.average_rating?.toFixed(1)||'5.0'} &nbsp;·&nbsp; <span style="color:${reliabilityColor};font-weight:600">${reliabilityPct}% reliable</span>${(pax.cancelled_rides||0)>2?' &nbsp;·&nbsp; ⚠️ '+pax.cancelled_rides+' prior cancels':''}</div>` : ''}
+                </div>
+                <div style="text-align:right">
+                  <div style="font-weight:800;font-size:1.1rem;color:var(--blue)">₹${b.fare_amount.toFixed(0)}</div>
+                  <div style="font-size:.72rem;color:${statusColor};font-weight:600">${b.status.replace('_',' ').toUpperCase()}</div>
+                </div>
+              </div>
+              <div style="font-size:.8rem;color:var(--muted);margin-bottom:10px">
+                📍 ${b.pickup_address} → ${b.drop_address} &nbsp;·&nbsp; 💺 ${b.seats_requested} seat${b.seats_requested>1?'s':''}
+                ${b.pickup_detour_km > 0.5 ? ` &nbsp;·&nbsp; 🔀 ${b.pickup_detour_km.toFixed(1)} km detour` : ''}
+              </div>
+              ${b.fare_breakdown ? `
+                <div style="background:#f8fafc;border-radius:8px;padding:10px;margin-bottom:8px">
+                  <div style="font-size:.72rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">Fare Calculation</div>
+                  ${fareRows}
+                </div>` : ''}
+              ${b.payment_method ? `<div style="font-size:.78rem;color:var(--muted)">💳 ${b.payment_method==='upi'?'Paid via UPI':'Cash on delivery'} &nbsp;·&nbsp; ${b.payment_status}</div>` : ''}
+              ${b.driver_note ? `<div style="font-size:.78rem;color:var(--muted);margin-top:4px;font-style:italic">📝 ${b.driver_note}</div>` : ''}
+            </div>`;
+          }).join('');
+
+          const summary = `<div style="background:var(--surface);border-radius:12px;padding:12px;margin-bottom:16px">
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+              <span style="font-size:.85rem;color:var(--muted)">Total passengers</span>
+              <span style="font-weight:700">${rideBookings.length}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+              <span style="font-size:.85rem;color:var(--muted)">Fares collected</span>
+              <span style="font-weight:700;color:#16a34a">₹${totalCollected.toFixed(0)}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between">
+              <span style="font-size:.85rem;color:var(--muted)">Your earnings</span>
+              <span style="font-weight:800;color:var(--blue);font-size:1rem">₹${totalCollected.toFixed(0)}</span>
+            </div>
+          </div>`;
+
+          document.getElementById('ride-detail-bookings').innerHTML = summary + html;
+        }
+      } catch(e) {
+        document.getElementById('ride-detail-bookings').innerHTML =
+          `<div style="color:var(--error)">${e.message}</div>`;
+      }
+      initRideMap(pCoords, dCoords, r);
+      return;
+    }
+
+    // ── Passenger view: show booking UI ───────────────────────────────────
     const fare = r.price_per_seat * seats;
-    const isMyRide = driver && driver.id === myProfile.id;
-
     openModal(`
       <div class="modal-handle"></div>
       <h3 style="margin-bottom:4px">${r.from_address} → ${r.to_address}</h3>
@@ -1899,7 +2002,7 @@ async function showRideDetail(rideId, matchData, seatsNeeded, pickupName, pickup
         ${r.is_recurring ? '<span>🔁 Recurring</span>' : ''}
       </div>
 
-      ${!isMyRide && r.status === 'active' && r.seats_available >= seats ? `
+      ${r.status === 'active' && r.seats_available >= seats ? `
         <div class="form-group"><label>Note to driver (optional)</label>
           <input id="book-note" placeholder="e.g. I'll be at the gate…"/>
         </div>
@@ -1911,9 +2014,8 @@ async function showRideDetail(rideId, matchData, seatsNeeded, pickupName, pickup
             🤝 Merge
           </button>
         </div>
-      ` : (isMyRide ? '<div style="color:var(--muted);text-align:center;padding:8px">This is your ride</div>' : '')}
+      ` : ''}
     `);
-    // Initialise the route map after the DOM is in place
     initRideMap(pCoords, dCoords, r);
   } catch(e) { toast(e.message, 'error'); }
 }
