@@ -2247,10 +2247,103 @@ def seed_showcase(db: Session = Depends(get_db)):
     karan.reliability_score = 0.97
     db.add(karan); db.commit()
 
+    # ══════════════════════════════════════════════════════════════════════════
+    # SINGLE DEMO ACCOUNT — demo@rydex.demo / demo1234
+    # Has one booking on every ride so all 5 features are visible in one login.
+    # ══════════════════════════════════════════════════════════════════════════
+    demo = _upsert_user("demo@rydex.demo", "Demo User", False,
+                        total_as_pax=5, reliability=0.93, avg_rating=4.7)
+
+    showcase_rides = [
+        # (ride, pickup, p_lat, p_lng, drop, d_lat, d_lng, seats, fare, breakdown, status, payment, detour, otp, note)
+        (
+            ride1,
+            "Hitech City", 17.4435, 78.3772, "Gachibowli", 17.4401, 78.3489,
+            1, 59.0,
+            "Fuel share (1×₹62): ₹62 | Toll share (₹20÷3): ₹7 | Subtotal: ₹69 | ✅ Merge discount -15% (co-rider Bob joined): -₹10 | Total: ₹59",
+            "completed", "upi", 0.0, "441122",
+            "🔀 FEATURE 1 — Fare Split + Merge: Alice originally booked. Bob joined mid-route from Madhapur (1.3 km detour). Alice gets 15% discount for accepting merge. Bob pays detour cost. Toll ₹20 split equally (₹7 each)."
+        ),
+        (
+            ride2,
+            "Banjara Hills", 17.4156, 78.4347, "RGIA Airport", 17.2403, 78.4294,
+            1, 142.0,
+            "Fuel share (1×₹110): ₹110 | Toll share (₹40÷3): ₹14 | 🔀 Detour — Jubilee Hills pickup is 1.8 km off direct route (1.8 km × ₹10/km): ₹18 | Total: ₹142 | Note: Joiner pays full detour. Original passenger gets merge discount.",
+            "completed", "upi", 1.8, "334499",
+            "🔀 FEATURE 2 — Merge with Detour: Demo joined as the second passenger. Pickup at Jubilee Hills adds 1.8 km detour to driver's route. Detour cost ₹18 charged to Demo only (₹10/km). Original passenger Deepak got -15% discount for allowing the merge."
+        ),
+        (
+            ride3,
+            "Kukatpally", 17.4948, 78.3996, "Secunderabad", 17.4399, 78.4983,
+            1, 57.0,
+            "Fuel share (1×₹47): ₹47 | Toll share (₹30÷3): ₹10 | Total: ₹57 | ⚠️ CANCELLED — 4 mins before departure | Late cancel penalty applied: cancelled_rides +1, no_shows +1 | Reliability score: 0.72 → 0.70",
+            "cancelled", None, 0.0, "000000",
+            "⚠️ FEATURE 3 — Reliability Penalty: Demo cancelled 4 mins before departure (within 5-min window). System applied late cancel + no-show penalty. Reliability score dropped from 0.72 → 0.70. Driver sees this score before accepting future bookings from this passenger."
+        ),
+        (
+            ride4,
+            "Ameerpet", 17.4375, 78.4482, "RGIA Airport", 17.2403, 78.4294,
+            2, 217.0,
+            "Group booking — 2 seats | Fuel share (2×₹97): ₹194 | Toll share (2 seats × ₹35÷3): ₹23 | Total: ₹217 | Per person: ₹108.50 | Stop 1: Ameerpet (Demo + friend board) | Stop 2: Madhapur (Gita boards, 1.4 km detour — Gita pays ₹14 detour separately) | All 3 reach RGIA Airport",
+            "completed", "upi", 0.0, "123456",
+            "👥 FEATURE 4 — Group Booking (3 people, 2 stops): Demo books 2 seats for self + friend from Ameerpet (Stop 1). Gita joins at Madhapur (Stop 2). Cost split: Demo pays 2×base = ₹217 (₹108.50/person). Gita pays 1×base + ₹14 detour = ₹123. Toll split by seats. No one subsidises another's route."
+        ),
+        (
+            ride5,
+            "Hitech City", 17.4435, 78.3772, "Banjara Hills", 17.4156, 78.4347,
+            1, 32.0,
+            "Fuel share (1×₹32): ₹32 | Toll: ₹0 | Total: ₹32 | 🆘 SOS triggered during ride — emergency contacts notified | Driver Karan alerted immediately | Live location shared with contacts",
+            "accepted", "unpaid", 0.0, "911911",
+            "🆘 FEATURE 5 — Emergency SOS: This ride is ACTIVE. Tap the 🆘 SOS button on this booking to demo the emergency feature. Emergency contacts (Police 100, Ambulance 108, Women Helpline 1091) are shown. Driver gets instant alert."
+        ),
+    ]
+
+    for (ride, pickup, plat, plng, drop, dlat, dlng,
+         seats, fare, breakdown, bstatus, payment, detour, otp, note) in showcase_rides:
+        existing = db.exec(
+            select(Booking).where(
+                Booking.ride_id == ride.id,
+                Booking.passenger_profile_id == demo.id,
+            )
+        ).first()
+        if existing:
+            continue
+        b = Booking(
+            ride_id=ride.id,
+            passenger_profile_id=demo.id,
+            seats_requested=seats,
+            pickup_address=pickup, pickup_lat=plat, pickup_lng=plng,
+            drop_address=drop,   drop_lat=dlat,   drop_lng=dlng,
+            status=bstatus,
+            fare_amount=fare,
+            fare_breakdown=breakdown,
+            payment_status="paid" if payment else "unpaid",
+            payment_method=payment,
+            pickup_detour_km=detour,
+            match_score=0.95,
+            otp=otp,
+            passenger_note=note,
+            created_at=now - timedelta(hours=3),
+            updated_at=now - timedelta(hours=1),
+        )
+        db.add(b)
+        if bstatus not in ("cancelled",):
+            ride.seats_available = max(0, (ride.seats_available or 0) - seats)
+            db.add(ride)
+
+    demo.total_rides_as_passenger = 4
+    demo.cancelled_rides = 1
+    demo.no_shows = 1
+    demo.reliability_score = round(0.5*(1-1/5) + 0.1*(1-1/5) + 0.4*(4.7/5.0), 3)
+    db.add(demo)
+    db.commit()
+
     return {
-        "message": "Showcase seeded successfully. All passwords: demo1234",
-        "driver": {"name": "Karan Mehta", "email": "karan@rydex.demo", "password": "demo1234",
-                   "vehicle": "Silver Honda City · TS09ZZ9999"},
+        "message": "Showcase seeded. Login as demo@rydex.demo to see all 5 features in one account.",
+        "demo_account": {"email": "demo@rydex.demo", "password": "demo1234",
+                         "instruction": "Login → My Rides → tap each booking to see full fare breakdown"},
+        "driver_account": {"email": "karan@rydex.demo", "password": "demo1234",
+                           "vehicle": "Silver Honda City · TS09ZZ9999"},
         "scenarios": results,
     }
 
