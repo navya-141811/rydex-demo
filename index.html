@@ -902,7 +902,7 @@ async function enterApp() {
   }
   showPage(myProfile.is_driver ? 'requests' : 'home');
   startPassengerPolling();
-  if (myProfile.is_driver) startDriverPolling();
+  startDriverPolling();
 }
 
 function buildNav() {
@@ -2209,7 +2209,6 @@ async function payNow(bookingId, method, amount) {
 // ═══════════════════════════════════════════════════════════════════
 function startDriverPolling() {
   stopDriverPolling();
-  if (!myProfile?.is_driver) return;
   driverPollTimer = setInterval(async () => {
     try {
       const pending = await api('GET', '/bookings/driver/pending');
@@ -2220,10 +2219,10 @@ function startDriverPolling() {
           seenBookingIds.add(item.booking.id);
         }
       });
-      // Live-refresh whichever rider view is currently visible
+      // Live-refresh whichever driver view is currently visible
       if (currentPage === 'home')      loadHomeRequests();
       if (currentPage === 'requests')  loadRequestsContent();
-      if (currentPage === 'myrides' && myridesTab === 'driver') loadMyridesContent();
+      if (currentPage === 'myrides')   loadMyridesContent();
       if (hasNew) toast('🔔 New ride request!', 'success');
     } catch(_) {}
   }, 3000);
@@ -2237,7 +2236,6 @@ function startPassengerPolling() {
   stopPassengerPolling();
   passengerPollTimer = setInterval(async () => {
     try {
-      if (myProfile?.is_driver) return;
       const data = await api('GET', '/bookings/my');
       let hasChange = false;
       data.forEach(item => {
@@ -2261,7 +2259,8 @@ function startPassengerPolling() {
         if (mergeChanged && m.length) toast('🤝 Merge update: check My Rides', 'success');
       } catch(_) {}
       if (hasChange || mergeChanged) {
-        if (currentPage === 'myrides') loadMyridesContent();
+        // Re-render regardless of which tab is active so data is always fresh
+        loadMyridesContent();
         if (currentPage === 'home') renderHome();
       }
     } catch(_) {}
