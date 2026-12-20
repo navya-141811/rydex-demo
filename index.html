@@ -550,7 +550,7 @@ textarea{resize:vertical;min-height:80px}
   <div class="auth-left">
     <div class="auth-left-logo">🚗</div>
     <h1>Rydex</h1>
-    <p>Bangalore's smart carpooling platform. Share rides, split costs, travel smarter.</p>
+    <p>Hyderabad's smart carpooling platform. Share rides, split costs, travel smarter.</p>
     <div class="auth-features">
       <div class="auth-feature"><span>🔍</span><span>Smart ride matching with haversine scoring</span></div>
       <div class="auth-feature"><span>💸</span><span>Transparent fuel-cost fare splitting</span></div>
@@ -706,21 +706,25 @@ let myridesTab = 'bookings';
 let seenBookingIds = new Set();
 let seenPassengerBookingStatuses = {};
 
-// Demo location list (matches backend)
+// Default location list (Hyderabad)
 const DEMO_LOCS = {
-  'HSR Layout':        [12.9116, 77.6473],
-  'Koramangala':       [12.9352, 77.6245],
-  'Indiranagar':       [12.9784, 77.6408],
-  'Jayanagar':         [12.9250, 77.5938],
-  'Whitefield':        [12.9698, 77.7500],
-  'Electronic City':   [12.8458, 77.6603],
-  'MG Road':           [12.9757, 77.6011],
-  'Manyata Tech Park': [13.0475, 77.6218],
-  'Bangalore City':    [12.9716, 77.5946],
-  'Marathahalli':      [12.9591, 77.6974],
-  'Home':              [12.9116, 77.6473],
-  'College':           [12.9352, 77.6245],
+  'Hitech City':       [17.4435, 78.3772],
+  'Gachibowli':        [17.4401, 78.3489],
+  'Madhapur':          [17.4483, 78.3915],
+  'Kondapur':          [17.4615, 78.3673],
+  'Banjara Hills':     [17.4156, 78.4347],
+  'Jubilee Hills':     [17.4326, 78.4071],
+  'Secunderabad':      [17.4399, 78.4983],
+  'Ameerpet':          [17.4375, 78.4482],
+  'Kukatpally':        [17.4948, 78.3996],
+  'Charminar':         [17.3616, 78.4747],
+  'HITEC City MMTS':   [17.4474, 78.3762],
+  'RGIA Airport':      [17.2403, 78.4294],
+  'Home':              [17.4401, 78.3489],
+  'College':           [17.4435, 78.3772],
 };
+const DEFAULT_MAP_CENTER = [17.3850, 78.4867]; // Hyderabad
+const DEFAULT_MAP_ZOOM = 12;
 
 // ═══════════════════════════════════════════════════════════════════
 //  API helpers
@@ -798,9 +802,14 @@ async function doLogin(role) {
     token = res.access_token;
     localStorage.setItem('rydex_token', token);
     myProfile = res.profile;
-    // If a passenger tries to login via rider form, warn but allow
+    // Enforce strict role separation
     if (role === 'rider' && !myProfile.is_driver) {
-      toast('This account is not set up as a rider. Logging in as passenger.', 'error');
+      token = null; myProfile = null; localStorage.removeItem('rydex_token');
+      return toast('This is a passenger account. Please sign in as Passenger.', 'error');
+    }
+    if (role === 'passenger' && myProfile.is_driver) {
+      token = null; myProfile = null; localStorage.removeItem('rydex_token');
+      return toast('This is a rider account. Please sign in as Rider.', 'error');
     }
     enterApp();
   } catch(e) { toast(e.message, 'error'); }
@@ -958,7 +967,7 @@ function renderPage(name) {
 // ═══════════════════════════════════════════════════════════════════
 async function renderHome() {
   const el = document.getElementById('page-home');
-  const isDriver = myProfile.is_driver;
+  const isDriver = !!myProfile.is_driver;
 
   if (isDriver) {
     // Rider home — show live requests directly
@@ -1224,8 +1233,8 @@ function initSearchMap() {
   const el = document.getElementById('search-map-container');
   if (!el || typeof L === 'undefined') return;
 
-  // Centre on Bangalore
-  searchMap = L.map(el, { zoomControl: true }).setView([12.9716, 77.5946], 12);
+  // Centre on Hyderabad
+  searchMap = L.map(el, { zoomControl: true }).setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 18,
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
@@ -1314,7 +1323,7 @@ function openSuggestion(field) {
       <div class="suggestion-icon">📍</div>
       <div>
         <div class="suggestion-label">${name}</div>
-        <div class="suggestion-sub">Bangalore</div>
+        <div class="suggestion-sub">Hyderabad</div>
       </div>
     </div>
   `).join('');
@@ -1348,7 +1357,7 @@ function filterSuggestions(field, query) {
       <div class="suggestion-icon">📍</div>
       <div>
         <div class="suggestion-label">${name}</div>
-        <div class="suggestion-sub">Bangalore</div>
+        <div class="suggestion-sub">Hyderabad</div>
       </div>
     </div>
   `).join('') || `<div style="padding:20px;text-align:center;color:var(--muted)">No results</div>`;
@@ -2013,15 +2022,12 @@ async function loadRequestsContent() {
 // ═══════════════════════════════════════════════════════════════════
 
 async function renderMyRides() {
-  // Auto-switch drivers to driver tab on first load
-  if (myProfile?.is_driver && myridesTab === 'bookings') myridesTab = 'driver';
   const el = document.getElementById('page-myrides');
+  const isDriver = !!myProfile?.is_driver;
+  myridesTab = isDriver ? 'driver' : 'bookings';
   el.innerHTML = `
-    <div class="auth-tabs" style="margin-bottom:16px">
-      <button class="auth-tab ${myridesTab==='bookings'?'active':''}" onclick="switchMyridesTab('bookings')">As Passenger</button>
-      <button class="auth-tab ${myridesTab==='driver'?'active':''}" onclick="switchMyridesTab('driver')">
-        ${myProfile?.is_driver ? '<span class="live-dot"></span>' : ''}As Rider
-      </button>
+    <div class="section-header" style="margin-bottom:16px">
+      ${isDriver ? '<span class="live-dot"></span>Ride Requests & Bookings' : 'My Bookings'}
     </div>
     <div id="myrides-content"><div style="text-align:center;padding:32px;color:var(--muted)">Loading…</div></div>
   `;
@@ -2029,12 +2035,7 @@ async function renderMyRides() {
 }
 
 function switchMyridesTab(tab) {
-  myridesTab = tab;
-  if (tab === 'driver' && myProfile?.is_driver) {
-    startDriverPolling();
-  } else {
-    stopDriverPolling();
-  }
+  // role-separated: no cross tabs
   renderMyRides();
 }
 
@@ -2063,7 +2064,28 @@ async function loadMyridesContent() {
         seenPassengerBookingStatuses[b.id] = b.status;
       });
 
-      el.innerHTML = data.map(item => bookingCardHtml(item.booking, item.ride, item.driver_profile)).join('');
+      let html = '';
+      if (mergeReqs.length) {
+        html += `<div class="section-header">Merge Requests (same route)</div>`;
+        html += mergeReqs.map(m => `
+          <div class="card merge-banner">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
+              <div>
+                <div style="font-weight:700">${m.requester_profile ? m.requester_profile.name : 'Passenger'} <span class="chip" style="background:#EDE9FE;color:#5B21B6;font-size:.7rem">Wants to merge</span></div>
+                <div style="font-size:.82rem;color:var(--muted);margin-top:2px">Same route: ${m.booking.pickup_address} → ${m.booking.drop_address}</div>
+                <div style="font-size:.82rem;color:var(--muted)">Ride: ${m.ride ? m.ride.from_address+' → '+m.ride.to_address : ''}</div>
+              </div>
+              <div style="text-align:right"><div style="font-weight:800;color:var(--blue)">₹${Number(m.booking.fare_amount).toFixed(0)}</div></div>
+            </div>
+            <div style="font-size:.8rem;color:var(--muted);background:rgba(255,255,255,.7);border-radius:8px;padding:8px 10px;margin-bottom:10px">Accepting lets them share this ride. You get a 15% fare discount.</div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-success btn-sm" onclick="respondMerge(${m.booking.id}, true)">Accept merge</button>
+              <button class="btn btn-danger btn-sm" onclick="respondMerge(${m.booking.id}, false)">Decline</button>
+            </div>
+          </div>`).join('');
+      }
+      html += data.map(item => bookingCardHtml(item.booking, item.ride, item.driver_profile)).join('');
+      el.innerHTML = html || `<div class="card" style="text-align:center;color:var(--muted);padding:32px">No bookings yet. Find a ride!</div>`;
     } else {
       const [rides, driverBookings] = await Promise.all([
         api('GET', '/rides/my-offered'),
@@ -2095,6 +2117,14 @@ async function loadMyridesContent() {
       el.innerHTML = html || '<div class="card" style="text-align:center;color:var(--muted);padding:32px">Nothing yet.</div>';
     }
   } catch(e) { if (el) el.innerHTML = `<div style="color:var(--error);padding:16px">${e.message}</div>`; }
+}
+
+async function respondMerge(bookingId, accept) {
+  try {
+    await api('POST', `/bookings/${bookingId}/${accept ? 'merge-accept' : 'merge-reject'}`, {});
+    toast(accept ? 'Merge accepted — fare discount applied' : 'Merge declined', 'success');
+    loadMyridesContent();
+  } catch(e) { toast(e.message, 'error'); }
 }
 
 async function payNow(bookingId, method, amount) {
@@ -2583,7 +2613,7 @@ async function renderProfile() {
       <div class="profile-big-avatar">${p.name[0].toUpperCase()}</div>
       <div style="flex:1">
         <div style="font-size:1.5rem;font-weight:800">${p.name}</div>
-        <div style="color:var(--muted);font-size:.93rem;margin-top:4px">${p.is_driver ? '🚗 Driver & Passenger' : '🧍 Passenger'}</div>
+        <div style="color:var(--muted);font-size:.93rem;margin-top:4px">${p.is_driver ? '🚗 Rider Account' : '🧍 Passenger Account'}</div>
         ${p.bio ? `<div style="font-size:.88rem;color:var(--muted);margin-top:6px">${p.bio}</div>` : ''}
       </div>
       <button class="btn btn-secondary" style="width:auto" onclick="showReliability()">🛡️ Reliability</button>
@@ -2605,10 +2635,6 @@ async function renderProfile() {
           <div class="form-group"><label>Display Name</label><input id="p-name" value="${p.name}"/></div>
           <div class="form-group"><label>Phone</label><input id="p-phone" value="${p.phone||''}" placeholder="+91 98765 43210"/></div>
           <div class="form-group"><label>Bio</label><textarea id="p-bio" rows="3" placeholder="A little about you…">${p.bio||''}</textarea></div>
-          <div class="toggle-row">
-            <span class="toggle-label">🚗 Driver mode</span>
-            <label class="toggle"><input type="checkbox" id="p-driver" ${p.is_driver?'checked':''}/><span class="toggle-slider"></span></label>
-          </div>
           <button class="btn btn-primary" style="margin-top:16px" onclick="saveProfile()">Save Changes</button>
         </div>
 
@@ -2658,7 +2684,7 @@ async function renderProfile() {
       </div>
     </div>
     <div style="text-align:center;color:var(--muted);font-size:.78rem;padding:16px">
-      Rydex Demo · Bangalore · v2.0
+      Rydex Demo · Hyderabad · v2.0
     </div>
   `;
 }
@@ -2694,18 +2720,17 @@ async function saveProfile() {
   const name   = document.getElementById('p-name').value.trim();
   const phone  = document.getElementById('p-phone').value.trim();
   const bio    = document.getElementById('p-bio').value.trim();
-  const driver = document.getElementById('p-driver').checked;
   if (!name) return toast('Name is required', 'error');
   try {
     myProfile = await api('PATCH', '/profile/me', {
-      name, phone: phone||null, is_driver: driver, bio: bio||null,
+      name, phone: phone||null, bio: bio||null,
     });
     toast('Profile saved!', 'success');
     const initial = name[0].toUpperCase();
     document.getElementById('sidebar-avatar').textContent = initial;
     if (document.getElementById('mobile-avatar')) document.getElementById('mobile-avatar').textContent = initial;
     document.getElementById('sidebar-name').textContent = name;
-    document.getElementById('sidebar-role').textContent = driver ? '🚗 Driver & Passenger' : '🧍 Passenger';
+    document.getElementById('sidebar-role').textContent = myProfile.is_driver ? '🚗 Rider' : '🧍 Passenger';
     renderProfile();
   } catch(e) { toast(e.message, 'error'); }
 }

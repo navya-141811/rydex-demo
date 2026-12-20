@@ -51,22 +51,22 @@ security = HTTPBearer(auto_error=False)
 # Fixed toll list per route pair (from_address → to_address)
 # ─────────────────────────────────────────────────────────────────────────────
 TOLL_LIST: dict[tuple[str, str], float] = {
-    ("Koramangala",   "Whitefield"):       20.0,
-    ("Whitefield",    "Koramangala"):       20.0,
-    ("HSR Layout",    "Whitefield"):        20.0,
-    ("Whitefield",    "HSR Layout"):        20.0,
-    ("Indiranagar",   "Whitefield"):        20.0,
-    ("Whitefield",    "Indiranagar"):       20.0,
-    ("Electronic City", "Indiranagar"):     40.0,
-    ("Indiranagar",   "Electronic City"):   40.0,
-    ("Electronic City", "Koramangala"):     30.0,
-    ("Koramangala",   "Electronic City"):   30.0,
-    ("HSR Layout",    "Manyata Tech Park"): 30.0,
-    ("Manyata Tech Park", "HSR Layout"):    30.0,
-    ("Jayanagar",     "Whitefield"):        25.0,
-    ("Whitefield",    "Jayanagar"):         25.0,
-    ("MG Road",       "Electronic City"):   35.0,
-    ("Electronic City", "MG Road"):         35.0,
+    ("Hitech City",   "Gachibowli"):       20.0,
+    ("Gachibowli",    "Hitech City"):       20.0,
+    ("Madhapur",      "Gachibowli"):        20.0,
+    ("Gachibowli",    "Madhapur"):        20.0,
+    ("Banjara Hills", "RGIA Airport"):        20.0,
+    ("RGIA Airport",  "Banjara Hills"):       20.0,
+    ("RGIA Airport", "Banjara Hills"):     40.0,
+    ("Banjara Hills", "RGIA Airport"):   40.0,
+    ("RGIA Airport", "Hitech City"):     30.0,
+    ("Hitech City", "RGIA Airport"):   30.0,
+    ("Kukatpally", "Secunderabad"): 30.0,
+    ("Secunderabad", "Kukatpally"):    30.0,
+    ("Jubilee Hills", "Gachibowli"):        25.0,
+    ("Gachibowli", "Jubilee Hills"):         25.0,
+    ("Ameerpet", "RGIA Airport"):   35.0,
+    ("RGIA Airport", "Ameerpet"):         35.0,
 }
 
 def get_toll(from_addr: str, to_addr: str) -> float:
@@ -756,13 +756,13 @@ def _ensure_active_route(profile: UserProfile, db: Session) -> None:
         db.add(
             Ride(
                 driver_profile_id=profile.id,
-                from_address="Koramangala", from_lat=12.9352, from_lng=77.6245,
-                to_address="Whitefield", to_lat=12.9698, to_lng=77.7500,
+                from_address="Hitech City", from_lat=17.4435, from_lng=78.3772,
+                to_address="Gachibowli", to_lat=17.4401, to_lng=78.3489,
                 departure_time=now + timedelta(hours=2),
                 flex_minutes_before=120, flex_minutes_after=120,
                 total_seats=seats, seats_available=seats,
-                estimated_distance_km=18.5, estimated_fuel_cost_rs=fuel,
-                price_per_seat=price, toll_amount=get_toll("Koramangala", "Whitefield"),
+                estimated_distance_km=10.0, estimated_fuel_cost_rs=fuel,
+                price_per_seat=price, toll_amount=get_toll("Hitech City", "Gachibowli"),
                 vehicle_type=profile.vehicle_type or "cab",
                 status="active",
                 preferences="Default rider route",
@@ -899,6 +899,11 @@ def search_rides(req: SearchRidesRequest, db: Session = Depends(get_db)):
             req.to_lng,
             req.departure_time,
         )
+        # Ignore rides that are not relevant to the requested route.
+        if sc["pickup_distance_km"] > 25 and sc["drop_distance_km"] > 25:
+            continue
+        if sc["match_score"] < 0.12:
+            continue
         driver_profile = db.get(UserProfile, ride.driver_profile_id)
         results.append(
             {
@@ -1002,6 +1007,25 @@ def request_booking(
 
     fare, breakdown = _calc_fare(ride, req.seats_requested, req.pickup_detour_km)
     status_val = "merge_request" if req.is_merge_request else "pending"
+    # Auto-detect merge: if another passenger already has an accepted booking on
+    # this same ride with a similar route, route this as a merge request so the
+    # original passenger can approve sharing the ride.
+    if status_val == "pending":
+        other_accepted = db.exec(
+            select(Booking).where(
+                Booking.ride_id == req.ride_id,
+                Booking.passenger_profile_id != profile.id,
+                Booking.status == "accepted",
+            )
+        ).all()
+        for ob in other_accepted:
+            same_pickup = (ob.pickup_address or "").strip().lower() == (req.pickup_address or "").strip().lower()
+            same_drop = (ob.drop_address or "").strip().lower() == (req.drop_address or "").strip().lower()
+            near_pickup = _haversine_km(ob.pickup_lat, ob.pickup_lng, req.pickup_lat, req.pickup_lng) <= 2.0
+            near_drop = _haversine_km(ob.drop_lat, ob.drop_lng, req.drop_lat, req.drop_lng) <= 2.0
+            if (same_pickup and same_drop) or (near_pickup and near_drop):
+                status_val = "merge_request"
+                break
     otp = _gen_otp()
 
     booking = Booking(
@@ -1172,6 +1196,32 @@ def respond_to_booking(
     db.add(booking)
     db.commit()
     db.refresh(booking)
+
+    # When a booking is accepted, convert other pending bookings on same ride
+    # with a similar route into merge requests so passengers can coordinate.
+    if req.action == "accepted":
+        others = db.exec(
+            select(Booking).where(
+                Booking.ride_id == ride.id,
+                Booking.id != booking.id,
+                Booking.status == "pending",
+            )
+        ).all()
+        changed = False
+        for ob in others:
+            same_pickup = (ob.pickup_address or "").strip().lower() == (booking.pickup_address or "").strip().lower()
+            same_drop = (ob.drop_address or "").strip().lower() == (booking.drop_address or "").strip().lower()
+            near_pickup = _haversine_km(ob.pickup_lat, ob.pickup_lng, booking.pickup_lat, booking.pickup_lng) <= 2.0
+            near_drop = _haversine_km(ob.drop_lat, ob.drop_lng, booking.drop_lat, booking.drop_lng) <= 2.0
+            if (same_pickup and same_drop) or (near_pickup and near_drop):
+                ob.status = "merge_request"
+                ob.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                db.add(ob)
+                changed = True
+        if changed:
+            db.commit()
+            db.refresh(booking)
+
     return _booking_dict(booking)
 
 
@@ -1434,17 +1484,17 @@ def check_no_shows(db: Session = Depends(get_db)):
 def get_merge_requests(
     profile: UserProfile = Depends(get_profile), db: Session = Depends(get_db)
 ):
-    # Rides where this user has an accepted booking
-    my_accepted = db.exec(
+    # Rides where this user has an active (pending/accepted) booking
+    my_bookings = db.exec(
         select(Booking).where(
             Booking.passenger_profile_id == profile.id,
-            Booking.status == "accepted",
+            Booking.status.in_(["accepted", "pending"]),
         )
     ).all()
-    if not my_accepted:
+    if not my_bookings:
         return []
 
-    ride_ids = [b.ride_id for b in my_accepted]
+    ride_ids = list({b.ride_id for b in my_bookings})
     merge_reqs = db.exec(
         select(Booking).where(
             Booking.ride_id.in_(ride_ids),
@@ -1479,11 +1529,11 @@ def accept_merge_request(
         select(Booking).where(
             Booking.ride_id == merge_booking.ride_id,
             Booking.passenger_profile_id == profile.id,
-            Booking.status == "accepted",
+            Booking.status.in_(["accepted", "pending"]),
         )
     ).first()
     if not my_booking:
-        raise HTTPException(status_code=403, detail="You don't have an accepted booking on this ride")
+        raise HTTPException(status_code=403, detail="You don't have an active booking on this ride")
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     merge_booking.status = "accepted"
@@ -1520,11 +1570,11 @@ def reject_merge_request(
         select(Booking).where(
             Booking.ride_id == merge_booking.ride_id,
             Booking.passenger_profile_id == profile.id,
-            Booking.status == "accepted",
+            Booking.status.in_(["accepted", "pending"]),
         )
     ).first()
     if not my_booking:
-        raise HTTPException(status_code=403, detail="You don't have an accepted booking on this ride")
+        raise HTTPException(status_code=403, detail="You don't have an active booking on this ride")
 
     ride = db.get(Ride, merge_booking.ride_id)
     if ride:
@@ -1676,14 +1726,14 @@ DEMO_LOCATIONS = {
 DEMO_RIDES_DATA = [
     # (from, to, seats, fuel_cost, pref, vehicle_type)
     # Pricing model: cabs carry the full fuel cost; autos/bikes are materially cheaper.
-    ("HSR Layout",    "Manyata Tech Park", 3, 200, "No smoking",        "cab"),
-    ("Koramangala",   "Whitefield",        2, 180, "Music ok",          "cab"),
-    ("Indiranagar",   "Electronic City",   4, 250, "AC car",            "cab"),
+    ("Kukatpally", "Secunderabad", 3, 200, "No smoking",        "cab"),
+    ("Hitech City",   "Gachibowli",        2, 180, "Music ok",          "cab"),
+    ("Banjara Hills", "RGIA Airport",   4, 250, "AC car",            "cab"),
     ("Jayanagar",     "MG Road",           2, 60,  None,                "auto"),
     ("HSR Layout",    "Electronic City",  3, 220, "Women only",        "cab"),
     ("Manyata Tech Park", "Koramangala",   4, 160, "Luggage ok",        "cab"),
     ("Whitefield",    "Bangalore City",    1, 60,  "Early morning ride", "bike"),
-    ("Electronic City", "Indiranagar",     3, 70,  "No pets",           "auto"),
+    ("RGIA Airport", "Banjara Hills",     3, 70,  "No pets",           "auto"),
     ("Marathahalli",  "MG Road",           2, 150, "Music ok",          "cab"),
 ]
 
@@ -1852,7 +1902,7 @@ def _seed_scenario(db: Session):
     """
     Seeds the specific demo scenario:
       - Driver  : Arjun (arjun@rydex.demo / demo1234) — Cab, Maruti Swift Dzire, White, KA01AB1234
-        Posts:  Koramangala → Whitefield, departs in 2 h, 3 seats, ₹90/seat, toll ₹20
+        Posts:  Hitech City → Gachibowli, departs in 2 h, 3 seats, ₹90/seat, toll ₹20
       - Passenger 1 : Sneha (sneha@rydex.demo / demo1234)
         Books from Indiranagar → Whitefield — status: accepted
       - Passenger 2 : Meera (meera@rydex.demo / demo1234)
@@ -1907,19 +1957,19 @@ def _seed_scenario(db: Session):
     db.refresh(riya)
 
     dep = (now + timedelta(hours=2)).replace(tzinfo=None)
-    toll = get_toll("Koramangala", "Whitefield")
+    toll = get_toll("Hitech City", "Gachibowli")
     ride = db.exec(
         select(Ride).where(
             Ride.driver_profile_id == arjun.id,
-            Ride.from_address == "Koramangala",
+            Ride.from_address == "Hitech City",
             Ride.status == "active",
         )
     ).first()
     if not ride:
         ride = Ride(
             driver_profile_id=arjun.id,
-            from_address="Koramangala",   from_lat=12.9352, from_lng=77.6245,
-            to_address="Whitefield",      to_lat=12.9698,   to_lng=77.7500,
+            from_address="Hitech City",   from_lat=17.4435, from_lng=78.3772,
+            to_address="Gachibowli",      to_lat=17.4401,   to_lng=78.3489,
             departure_time=dep,
             flex_minutes_before=15, flex_minutes_after=15,
             total_seats=3, seats_available=3,
@@ -1946,8 +1996,8 @@ def _seed_scenario(db: Session):
             ride_id=ride.id,
             passenger_profile_id=sneha.id,
             seats_requested=1,
-            pickup_address="Indiranagar", pickup_lat=12.9784, pickup_lng=77.6408,
-            drop_address="Whitefield",   drop_lat=12.9698,   drop_lng=77.7500,
+            pickup_address="Madhapur", pickup_lat=17.4483, pickup_lng=78.3915,
+            drop_address="Gachibowli", drop_lat=17.4401, drop_lng=78.3489,
             status="accepted",
             fare_amount=fare_s,
             fare_breakdown=f"Fuel share (1×₹62): ₹62 | Toll share: ₹{toll/ride.total_seats:.0f} | Total: ₹{fare_s:.0f}",
@@ -1974,8 +2024,8 @@ def _seed_scenario(db: Session):
             ride_id=ride.id,
             passenger_profile_id=meera.id,
             seats_requested=1,
-            pickup_address="HSR Layout", pickup_lat=12.9116, pickup_lng=77.6473,
-            drop_address="Whitefield",  drop_lat=12.9698,   drop_lng=77.7500,
+            pickup_address="Kondapur", pickup_lat=17.4615, pickup_lng=78.3673,
+            drop_address="Gachibowli",  drop_lat=17.4401,  drop_lng=78.3489,
             status="merge_request",
             fare_amount=fare_m,
             fare_breakdown=f"Fuel share (1×₹62): ₹62 | Toll share: ₹{toll/ride.total_seats:.0f} | Total: ₹{fare_m:.0f}",
@@ -1989,8 +2039,8 @@ def _seed_scenario(db: Session):
         db.commit(); db.refresh(meera_booking)
 
     # ── Riya's ride history: recurring Home ↔ College commute ──────────────
-    HOME = ("Home", 12.9116, 77.6473)
-    COLLEGE = ("College", 12.9352, 77.6245)
+    HOME = ("Home", 17.4401, 78.3489)
+    COLLEGE = ("College", 17.4435, 78.3772)
 
     def _history_ride(src, dst, hours_ago):
         existing_ride = db.exec(
